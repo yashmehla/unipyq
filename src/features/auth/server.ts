@@ -1,0 +1,71 @@
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import type { Profile, UserRoleRow } from '@/types/database';
+import {
+  hasAdminRole,
+  hasModeratorOrAdminRole,
+  getActiveCrScopes,
+} from './permissions';
+
+export async function getAuthSession() {
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  ) {
+    return { user: null, profile: null, roles: [] as UserRoleRow[] };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { user: null, profile: null, roles: [] as UserRoleRow[] };
+  }
+
+  const [{ data: profile }, { data: roles }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+    supabase.from('user_roles').select('*').eq('user_id', user.id),
+  ]);
+
+  return {
+    user,
+    profile: (profile as Profile | null) ?? null,
+    roles: ((roles as UserRoleRow[] | null) ?? []),
+  };
+}
+
+export async function requireUser() {
+  const session = await getAuthSession();
+  if (!session.user) {
+    redirect('/login');
+  }
+  return session;
+}
+
+export async function requireCrOrModerator() {
+  const session = await requireUser();
+  const isMod = hasModeratorOrAdminRole(session.roles);
+  const crScopes = getActiveCrScopes(session.roles);
+  if (!isMod && crScopes.length === 0) {
+    redirect('/');
+  }
+  return { ...session, isMod, crScopes };
+}
+
+export async function requireModeratorOrAdmin() {
+  const session = await requireUser();
+  if (!hasModeratorOrAdminRole(session.roles)) {
+    redirect('/');
+  }
+  return session;
+}
+
+export async function requireAdmin() {
+  const session = await requireUser();
+  if (!hasAdminRole(session.roles)) {
+    redirect('/');
+  }
+  return session;
+}

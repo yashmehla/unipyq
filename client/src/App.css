@@ -7,7 +7,7 @@
   justify-content: center;
   padding: 2rem;
   overflow: hidden;
-  background-color: var(--bg-page);
+  background-color: #ffffff;
 }
 
 .hero {
@@ -17,8 +17,8 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 1.4rem;
-  animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  gap: 0.75rem;
+  animation: fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .logo-wrap {
@@ -28,72 +28,97 @@
 }
 
 .logo {
-  width: min(340px, 76vw);
+  width: min(380px, 80vw);
   height: auto;
   display: block;
   user-select: none;
+  margin-block: -1.5rem;
 }
 
 .coming-soon-block {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
-.accent-line {
+.accent-rule {
   width: 44px;
-  height: 3px;
-  background-color: var(--accent-green);
+  height: 2.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #00a859, #34d399);
 }
 
 .coming-soon-title {
-  font-size: clamp(1.1rem, 2.2vw, 1.35rem);
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--text-primary);
+  font-family: 'Newsreader', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
+  letter-spacing: 0.02em;
+  color: #262626;
 }
 
-.flairs {
+.side-art {
   position: absolute;
-  top: 50%;
-  width: clamp(130px, 18vw, 240px);
-  height: auto;
+  top: 0;
+  height: 100vh;
+  width: clamp(210px, 28vw, 440px);
   z-index: 1;
   pointer-events: none;
-  transform: translateY(-50%);
 }
 
-.flairs-left {
-  left: clamp(0.5rem, 3vw, 3.5rem);
-  animation: flairInLeft 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+.side-art-left {
+  left: 0;
+  animation: slideInLeft 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.flairs-right {
-  right: clamp(0.5rem, 3vw, 3.5rem);
-  animation: flairInRight 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+.side-art-right {
+  right: 0;
+  animation: slideInRight 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@media (max-width: 768px) {
-  .flairs {
-    width: 96px;
+.flair-float-slow {
+  animation: floatSlow 9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.flair-float-reverse {
+  animation: floatReverse 11s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (max-width: 900px) {
+  .side-art {
+    width: clamp(140px, 26vw, 240px);
+    opacity: 0.85;
+  }
+}
+
+@media (max-width: 600px) {
+  .side-art {
+    width: 130px;
     opacity: 0.75;
   }
 
-  .flairs-left {
-    left: -12px;
+  .side-art-left {
+    left: -34px;
   }
 
-  .flairs-right {
-    right: -12px;
+  .side-art-right {
+    right: -34px;
+  }
+
+  .logo {
+    margin-block: -1rem;
   }
 }
 
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -101,24 +126,44 @@
   }
 }
 
-@keyframes flairInLeft {
+@keyframes slideInLeft {
   from {
     opacity: 0;
-    transform: translate(-16px, -50%) scale(0.95);
+    transform: translateX(-32px);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%) scale(1);
+    transform: translateX(0);
   }
 }
 
-@keyframes flairInRight {
+@keyframes slideInRight {
   from {
     opacity: 0;
-    transform: translate(16px, -50%) scale(0.95);
+    transform: translateX(32px);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%) scale(1);
+    transform: translateX(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes floatReverse {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(10px);
   }
 }

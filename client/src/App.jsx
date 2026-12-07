@@ -1,163 +1,187 @@
 import './App.css';
 
-function SideFlairsLeft() {
+function LeftSideArtwork() {
   return (
     <svg
-      className="flairs flairs-left"
-      viewBox="0 0 260 520"
+      className="side-art side-art-left"
+      viewBox="0 0 460 900"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      preserveAspectRatio="xMinYMid slice"
       aria-hidden="true"
     >
-      {/* Curved ribbons / squiggles */}
+      <defs>
+        <linearGradient id="leftBandMain" x1="0" y1="60" x2="260" y2="780" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#00A859" />
+          <stop offset="55%" stopColor="#10B981" />
+          <stop offset="100%" stopColor="#6EE7B7" />
+        </linearGradient>
+        <linearGradient id="leftBandSoft" x1="-40" y1="0" x2="280" y2="860" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#D1FAE5" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#ECFDF5" stopOpacity="0.35" />
+        </linearGradient>
+        <linearGradient id="leftCharcoal" x1="20" y1="300" x2="180" y2="700" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#262626" />
+          <stop offset="100%" stopColor="#404040" />
+        </linearGradient>
+      </defs>
+
+      {/* Soft wide backdrop ribbon */}
       <path
-        d="M44 108C64 96 76 116 96 104"
-        stroke="#00A859"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M118 256C106 276 128 292 114 312"
-        stroke="#F59E0B"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M52 388C72 374 92 392 112 378"
-        stroke="#FB7185"
-        strokeWidth="4.5"
+        d="M-80 -30C120 85 235 230 145 415C65 580 -35 675 -55 920"
+        stroke="url(#leftBandSoft)"
+        strokeWidth="150"
         strokeLinecap="round"
       />
 
-      {/* Tilted confetti dashes */}
-      <rect
-        x="138"
-        y="74"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(-28 138 74)"
-        fill="#262626"
-      />
-      <rect
-        x="36"
-        y="214"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(34 36 214)"
-        fill="#38BDF8"
-      />
-      <rect
-        x="156"
-        y="334"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(-18 156 334)"
-        fill="#00A859"
-      />
-      <rect
-        x="82"
-        y="452"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(24 82 452)"
-        fill="#F59E0B"
+      {/* Secondary overlapping mint arc */}
+      <path
+        d="M-60 150C85 215 170 330 105 475C48 602 -20 700 -30 880"
+        stroke="#A7F3D0"
+        strokeWidth="42"
+        strokeLinecap="round"
+        opacity="0.7"
       />
 
-      {/* Geometric triangles & dots */}
-      <polygon points="94,162 110,170 98,184" fill="#F59E0B" />
-      <polygon points="48,308 62,298 64,316" fill="#00A859" />
-      <polygon points="168,424 182,434 166,442" fill="#38BDF8" />
+      {/* Primary vibrant emerald ribbon */}
+      <path
+        d="M-45 65C95 160 165 275 90 420C25 545 -25 650 -20 830"
+        stroke="url(#leftBandMain)"
+        strokeWidth="16"
+        strokeLinecap="round"
+      />
 
-      <circle cx="176" cy="148" r="6" fill="#FB7185" />
-      <circle cx="72" cy="54" r="5" fill="#F59E0B" />
-      <circle cx="146" cy="212" r="4.5" fill="#00A859" />
-      <circle cx="32" cy="442" r="5.5" fill="#262626" />
-      <circle cx="192" cy="276" r="4.5" fill="#38BDF8" />
+      {/* Intersecting bold charcoal arc */}
+      <path
+        d="M-30 560C75 510 155 565 185 650"
+        stroke="url(#leftCharcoal)"
+        strokeWidth="18"
+        strokeLinecap="round"
+      />
+
+      {/* Floating Spotify-style geometric flairs */}
+      <g className="flair-float-slow">
+        <circle cx="215" cy="185" r="22" stroke="#00A859" strokeWidth="7" />
+        <circle cx="268" cy="312" r="9" fill="#00A859" />
+        <rect
+          x="175"
+          y="420"
+          width="46"
+          height="14"
+          rx="7"
+          transform="rotate(-26 175 420)"
+          fill="#262626"
+        />
+      </g>
+
+      <g className="flair-float-reverse">
+        {/* 4-point sparkle */}
+        <path
+          d="M148 112L153 127L168 132L153 137L148 152L143 137L128 132L143 127Z"
+          fill="#00A859"
+        />
+        <circle cx="110" cy="690" r="14" fill="#34D399" opacity="0.85" />
+        <circle cx="222" cy="548" r="7" fill="#B91C1C" opacity="0.85" />
+        <path
+          d="M68 320C84 306 102 324 118 310"
+          stroke="#262626"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+      </g>
     </svg>
   );
 }
 
-function SideFlairsRight() {
+function RightSideArtwork() {
   return (
     <svg
-      className="flairs flairs-right"
-      viewBox="0 0 260 520"
+      className="side-art side-art-right"
+      viewBox="0 0 460 900"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      preserveAspectRatio="xMaxYMid slice"
       aria-hidden="true"
     >
-      {/* Curved ribbons / squiggles */}
+      <defs>
+        <linearGradient id="rightBandMain" x1="460" y1="80" x2="200" y2="820" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6EE7B7" />
+          <stop offset="45%" stopColor="#10B981" />
+          <stop offset="100%" stopColor="#00A859" />
+        </linearGradient>
+        <linearGradient id="rightBandSoft" x1="500" y1="40" x2="180" y2="880" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ECFDF5" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="#D1FAE5" stopOpacity="0.85" />
+        </linearGradient>
+        <linearGradient id="rightCharcoal" x1="440" y1="180" x2="260" y2="380" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#262626" />
+          <stop offset="100%" stopColor="#404040" />
+        </linearGradient>
+      </defs>
+
+      {/* Soft wide backdrop ribbon */}
       <path
-        d="M216 122C196 110 184 130 164 118"
-        stroke="#00A859"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M142 238C154 258 132 274 146 294"
-        stroke="#FB7185"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M208 398C188 384 168 402 148 388"
-        stroke="#F59E0B"
-        strokeWidth="4.5"
+        d="M540 -10C340 120 225 265 315 460C395 630 495 720 515 940"
+        stroke="url(#rightBandSoft)"
+        strokeWidth="150"
         strokeLinecap="round"
       />
 
-      {/* Tilted confetti dashes */}
-      <rect
-        x="104"
-        y="68"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(28 104 68)"
-        fill="#262626"
-      />
-      <rect
-        x="206"
-        y="218"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(-34 206 218)"
-        fill="#F59E0B"
-      />
-      <rect
-        x="86"
-        y="344"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(20 86 344)"
-        fill="#00A859"
-      />
-      <rect
-        x="162"
-        y="456"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(-24 162 456)"
-        fill="#38BDF8"
+      {/* Secondary overlapping mint arc */}
+      <path
+        d="M520 80C375 160 290 290 355 445C412 580 480 685 490 880"
+        stroke="#A7F3D0"
+        strokeWidth="42"
+        strokeLinecap="round"
+        opacity="0.7"
       />
 
-      {/* Geometric triangles & dots */}
-      <polygon points="166,174 150,182 162,196" fill="#38BDF8" />
-      <polygon points="212,312 198,302 196,320" fill="#00A859" />
-      <polygon points="92,420 78,430 94,438" fill="#FB7185" />
+      {/* Primary vibrant emerald ribbon */}
+      <path
+        d="M505 70C365 170 295 295 370 445C435 575 485 680 480 850"
+        stroke="url(#rightBandMain)"
+        strokeWidth="16"
+        strokeLinecap="round"
+      />
 
-      <circle cx="84" cy="144" r="6" fill="#F59E0B" />
-      <circle cx="188" cy="58" r="5" fill="#FB7185" />
-      <circle cx="114" cy="216" r="4.5" fill="#00A859" />
-      <circle cx="228" cy="444" r="5.5" fill="#262626" />
-      <circle cx="68" cy="282" r="4.5" fill="#38BDF8" />
+      {/* Intersecting bold charcoal arc */}
+      <path
+        d="M490 265C385 215 305 265 275 350"
+        stroke="url(#rightCharcoal)"
+        strokeWidth="18"
+        strokeLinecap="round"
+      />
+
+      {/* Floating Spotify-style geometric flairs */}
+      <g className="flair-float-reverse">
+        <circle cx="245" cy="695" r="22" stroke="#00A859" strokeWidth="7" />
+        <circle cx="195" cy="560" r="9" fill="#00A859" />
+        <rect
+          x="235"
+          y="445"
+          width="46"
+          height="14"
+          rx="7"
+          transform="rotate(24 235 445)"
+          fill="#262626"
+        />
+      </g>
+
+      <g className="flair-float-slow">
+        {/* 4-point sparkle */}
+        <path
+          d="M312 736L317 751L332 756L317 761L312 776L307 761L292 756L307 751Z"
+          fill="#00A859"
+        />
+        <circle cx="348" cy="175" r="14" fill="#34D399" opacity="0.85" />
+        <circle cx="236" cy="322" r="7" fill="#B91C1C" opacity="0.85" />
+        <path
+          d="M392 565C376 551 358 569 342 555"
+          stroke="#262626"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+      </g>
     </svg>
   );
 }
@@ -165,21 +189,21 @@ function SideFlairsRight() {
 function App() {
   return (
     <main className="landing">
-      <SideFlairsLeft />
-      <SideFlairsRight />
+      <LeftSideArtwork />
+      <RightSideArtwork />
 
       <section className="hero" aria-label="UNIPYQ Coming Soon">
         <div className="logo-wrap">
           <img
             src="/logo.png"
-            alt="UNIPYQ"
+            alt="UNIPYQ — A CodeLABS Project"
             className="logo"
             draggable="false"
           />
         </div>
 
         <div className="coming-soon-block">
-          <span className="accent-line" aria-hidden="true" />
+          <span className="accent-rule" aria-hidden="true" />
           <h1 className="coming-soon-title">Coming Soon</h1>
         </div>
       </section>

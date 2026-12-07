@@ -1,0 +1,381 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { FileUp, Loader2, Youtube } from 'lucide-react';
+import { MAX_PDF_BYTES } from '@/lib/security/pdf';
+import type { SubjectOffering } from '@/types/database';
+
+interface UploadFormProps {
+  offerings: SubjectOffering[];
+}
+
+export function UploadForm({ offerings }: UploadFormProps) {
+  const router = useRouter();
+  const [resourceType, setResourceType] = useState<'pyq' | 'note' | 'video_link'>('pyq');
+  const [offeringId, setOfferingId] = useState(offerings[0]?.id ?? '');
+  const [scope, setScope] = useState<'university' | 'institute'>('university');
+  const [examType, setExamType] = useState<'end_sem' | 'mid_sem' | 'reappear' | 'supplementary'>('end_sem');
+  const [sessionLabel, setSessionLabel] = useState('');
+  const [examYear, setExamYear] = useState(String(new Date().getFullYear()));
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [contributorName, setContributorName] = useState('');
+  const [classSource, setClassSource] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+    setSubmitting(true);
+
+    try {
+      let storageKey: string | undefined;
+      let fileSizeBytes: number | undefined;
+
+      if (resourceType !== 'video_link') {
+        if (!file) {
+          setError('Please select a PDF file to upload.');
+          setSubmitting(false);
+          return;
+        }
+        if (file.type !== 'application/pdf') {
+          setError('Only PDF files are accepted.');
+          setSubmitting(false);
+          return;
+        }
+        if (file.size > MAX_PDF_BYTES) {
+          setError('PDF must be 15 MB or smaller.');
+          setSubmitting(false);
+          return;
+        }
+
+        // 1. Request short-lived presigned upload URL
+        const presignRes = await fetch('/api/uploads/presign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subject_offering_id: offeringId,
+            resource_type: resourceType,
+            content_type: 'application/pdf',
+            file_size_bytes: file.size,
+          }),
+        });
+
+        const presignJson = (await presignRes.json()) as {
+          uploadUrl?: string;
+          storageKey?: string;
+          headers?: Record<string, string>;
+          error?: string;
+        };
+
+        if (!presignRes.ok || !presignJson.uploadUrl || !presignJson.storageKey) {
+          setError(presignJson.error ?? 'Could not initialize upload.');
+          setSubmitting(false);
+          return;
+        }
+
+        // 2. Upload directly to storage bucket (never proxying through Vercel)
+        const putRes = await fetch(presignJson.uploadUrl, {
+          method: 'PUT',
+          headers: presignJson.headers ?? { 'Content-Type': 'application/pdf' },
+          body: file,
+        });
+
+        if (!putRes.ok) {
+          setError('Direct file upload to storage failed.');
+          setSubmitting(false);
+          return;
+        }
+
+        storageKey = presignJson.storageKey;
+        fileSizeBytes = file.size;
+      }
+
+      // 3. Submit metadata for verification & moderation queue
+      const createRes = await fetch('/api/resources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject_offering_id: offeringId,
+          resource_type: resourceType,
+          scope,
+          pyq_exam_type: resourceType === 'pyq' ? examType : undefined,
+          session_label: sessionLabel || undefined,
+          exam_year: examYear ? Number(examYear) : undefined,
+          title,
+          description: description || undefined,
+          storage_key: storageKey,
+          file_size_bytes: fileSizeBytes,
+          youtube_url: resourceType === 'video_link' ? youtubeUrl : undefined,
+          contributor_name: contributorName || undefined,
+          class_or_teacher_source: classSource || undefined,
+          original_material_confirmed: confirmed,
+        }),
+      });
+
+      const createJson = (await createRes.json()) as {
+        id?: string;
+        status?: string;
+        error?: string;
+      };
+
+      if (!createRes.ok) {
+        setError(createJson.error ?? 'Failed to submit resource.');
+        setSubmitting(false);
+        return;
+      }
+
+      setSuccessMsg(
+        createJson.status === 'approved'
+          ? 'Submitted and auto-published!'
+          : 'Submitted for moderator review.'
+      );
+      setTitle('');
+      setDescription('');
+      setYoutubeUrl('');
+      setFile(null);
+      setConfirmed(false);
+      router.refresh();
+    } catch {
+      setError('Unexpected error during upload.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            Resource Type
+          </label>
+          <select
+            value={resourceType}
+            onChange={(e) =>
+              setResourceType(e.target.value as 'pyq' | 'note' | 'video_link')
+            }
+            className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="pyq">PYQ (Question Paper PDF)</option>
+            <option value="note">Class Notes (PDF)</option>
+            <option value="video_link">YouTube Video Link</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            Subject
+          </label>
+          <select
+            value={offeringId}
+            onChange={(e) => setOfferingId(e.target.value)}
+            required
+            className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+          >
+            {offerings.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.subject_code} — {o.subject_name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            Visibility Scope
+          </label>
+          <select
+            value={scope}
+            onChange={(e) =>
+              setScope(e.target.value as 'university' | 'institute')
+            }
+            className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="university">University-wide (e.g. End-Sem)</option>
+            <option value="institute">Institute-only (e.g. Mid-Sem / Notes)</option>
+          </select>
+        </div>
+
+        {resourceType === 'pyq' && (
+          <div>
+            <label className="block text-sm font-medium text-neutral-700">
+              Exam Type
+            </label>
+            <select
+              value={examType}
+              onChange={(e) =>
+                setExamType(
+                  e.target.value as
+                    | 'end_sem'
+                    | 'mid_sem'
+                    | 'reappear'
+                    | 'supplementary'
+                )
+              }
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="end_sem">End-Sem</option>
+              <option value="mid_sem">Mid-Sem</option>
+              <option value="reappear">Reappear</option>
+              <option value="supplementary">Supplementary</option>
+            </select>
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="sm:col-span-2">
+          <label className="block text-sm font-medium text-neutral-700">
+            Title
+          </label>
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. DSA End-Sem Dec 2024"
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            Exam Year
+          </label>
+          <input
+            type="number"
+            value={examYear}
+            onChange={(e) => setExamYear(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      {resourceType === 'pyq' && (
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            Session (optional)
+          </label>
+          <input
+            type="text"
+            value={sessionLabel}
+            onChange={(e) => setSessionLabel(e.target.value)}
+            placeholder="e.g. Nov/Dec 2024"
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+          />
+        </div>
+      )}
+
+      {resourceType === 'video_link' ? (
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            YouTube Video URL
+          </label>
+          <input
+            type="url"
+            required
+            value={youtubeUrl}
+            onChange={(e) => setYoutubeUrl(e.target.value)}
+            placeholder="https://www.youtube.com/watch?v=..."
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+          />
+        </div>
+      ) : (
+        <>
+          <div>
+            <label className="block text-sm font-medium text-neutral-700">
+              PDF File (max 15 MB)
+            </label>
+            <input
+              type="file"
+              accept="application/pdf"
+              required
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="mt-1 block w-full text-sm text-neutral-600 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-emerald-800 hover:file:bg-emerald-100"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700">
+                Contributor Name
+              </label>
+              <input
+                type="text"
+                value={contributorName}
+                onChange={(e) => setContributorName(e.target.value)}
+                placeholder="Author / CR name"
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700">
+                Class / Teacher Source
+              </label>
+              <input
+                type="text"
+                value={classSource}
+                onChange={(e) => setClassSource(e.target.value)}
+                placeholder="e.g. CSE-A Lecture Notes"
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-700">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
+            />
+            <span>
+              I confirm this file is an original question paper or
+              original/permitted student notes — <strong>not</strong> a
+              copyrighted textbook scan or paid course material, and contains no
+              private personal information.
+            </span>
+          </label>
+        </>
+      )}
+
+      {error && (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      {successMsg && (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          {successMsg}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={submitting || offerings.length === 0}
+        className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-60"
+      >
+        {submitting ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : resourceType === 'video_link' ? (
+          <Youtube className="h-4 w-4" />
+        ) : (
+          <FileUp className="h-4 w-4" />
+        )}
+        Submit for Review
+      </button>
+    </form>
+  );
+}

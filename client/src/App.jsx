@@ -1,130 +1,91 @@
 import './App.css';
 
-function SideFlairsLeft() {
+function LeftRibbon() {
   return (
     <svg
-      className="flairs flairs-left"
-      viewBox="0 0 360 760"
+      className="ribbon ribbon-left"
+      viewBox="0 0 380 800"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {/* Large sweeping arc bleeding off left edge */}
+      {/* Flowing layered Spotify-inspired brand curves */}
       <path
-        d="M-30 90C95 90 170 165 170 285"
+        d="M-60 -20C90 95 165 215 95 360C35 485 -40 575 -50 740"
+        stroke="#ECFDF5"
+        strokeWidth="92"
+        strokeLinecap="round"
+      />
+      <path
+        d="M-50 40C72 140 132 245 72 375C22 485 -35 585 -40 730"
+        stroke="#A7F3D0"
+        strokeWidth="22"
+        strokeLinecap="round"
+      />
+      <path
+        d="M-40 110C48 188 92 272 44 378C8 460 -28 545 -30 660"
         stroke="#00A859"
-        strokeWidth="26"
+        strokeWidth="8"
         strokeLinecap="round"
       />
-
-      {/* Bold rotated capsule */}
+      {/* Subtle geometric accents in brand palette */}
+      <circle cx="132" cy="176" r="7" fill="#00A859" />
       <rect
-        x="120"
-        y="36"
-        width="88"
-        height="30"
-        rx="15"
-        transform="rotate(-24 120 36)"
-        fill="#FBBF24"
+        x="104"
+        y="430"
+        width="26"
+        height="8"
+        rx="4"
+        transform="rotate(-28 104 430)"
+        fill="#262626"
+        opacity="0.85"
       />
-
-      {/* Chunky wavy ribbon */}
-      <path
-        d="M18 395C66 360 112 435 162 396C196 369 224 398 250 382"
-        stroke="#FB7185"
-        strokeWidth="18"
-        strokeLinecap="round"
-      />
-
-      {/* Bold geometric diamond / triangle */}
-      <polygon points="48,255 112,285 62,332" fill="#262626" />
-
-      {/* Large solid circle bleeding off edge */}
-      <circle cx="16" cy="545" r="54" fill="#38BDF8" />
-
-      {/* Medium emerald pill */}
-      <rect
-        x="96"
-        y="505"
-        width="104"
-        height="32"
-        rx="16"
-        transform="rotate(28 96 505)"
-        fill="#00A859"
-      />
-
-      {/* Bottom sweeping curve */}
-      <path
-        d="M-20 690C58 640 128 698 205 645"
-        stroke="#FBBF24"
-        strokeWidth="20"
-        strokeLinecap="round"
-      />
-
-      {/* Crisp accent dots */}
-      <circle cx="228" cy="184" r="14" fill="#262626" />
-      <circle cx="195" cy="462" r="11" fill="#FB7185" />
+      <circle cx="62" cy="540" r="5" fill="#34D399" />
     </svg>
   );
 }
 
-function SideFlairsRight() {
+function RightRibbon() {
   return (
     <svg
-      className="flairs flairs-right"
-      viewBox="0 0 360 760"
+      className="ribbon ribbon-right"
+      viewBox="0 0 380 800"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {/* Large top-right solid circle bleeding off edge */}
-      <circle cx="344" cy="145" r="58" fill="#00A859" />
-
-      {/* Bold tilted capsule */}
-      <rect
-        x="150"
-        y="88"
-        width="96"
-        height="30"
-        rx="15"
-        transform="rotate(22 150 88)"
-        fill="#FB7185"
-      />
-
-      {/* Sweeping wave ribbon */}
+      {/* Flowing layered Spotify-inspired brand curves */}
       <path
-        d="M110 282C155 244 202 316 252 276C290 245 325 274 375 256"
-        stroke="#FBBF24"
-        strokeWidth="20"
+        d="M440 60C290 175 215 295 285 440C345 565 420 655 430 820"
+        stroke="#ECFDF5"
+        strokeWidth="92"
         strokeLinecap="round"
       />
-
-      {/* Bold geometric triangle */}
-      <polygon points="314,352 246,388 298,434" fill="#38BDF8" />
-
-      {/* Large sweeping arc at bottom right */}
       <path
-        d="M390 480C265 480 190 555 190 675"
-        stroke="#262626"
-        strokeWidth="26"
+        d="M430 120C308 220 248 325 308 455C358 565 415 665 420 810"
+        stroke="#A7F3D0"
+        strokeWidth="22"
         strokeLinecap="round"
       />
-
-      {/* Chunky emerald pill */}
-      <rect
-        x="148"
-        y="468"
-        width="98"
-        height="32"
-        rx="16"
-        transform="rotate(-26 148 468)"
-        fill="#00A859"
+      <path
+        d="M420 190C332 268 288 352 336 458C372 540 408 625 410 740"
+        stroke="#00A859"
+        strokeWidth="8"
+        strokeLinecap="round"
       />
-
-      {/* Crisp accent dots */}
-      <circle cx="132" cy="186" r="13" fill="#38BDF8" />
-      <circle cx="145" cy="610" r="15" fill="#FBBF24" />
-      <circle cx="298" cy="655" r="12" fill="#FB7185" />
+      {/* Subtle geometric accents in brand palette */}
+      <rect
+        x="248"
+        y="252"
+        width="26"
+        height="8"
+        rx="4"
+        transform="rotate(24 248 252)"
+        fill="#262626"
+        opacity="0.85"
+      />
+      <circle cx="244" cy="596" r="7" fill="#00A859" />
+      <circle cx="312" cy="144" r="5" fill="#34D399" />
     </svg>
   );
 }
@@ -132,8 +93,8 @@ function SideFlairsRight() {
 function App() {
   return (
     <main className="landing">
-      <SideFlairsLeft />
-      <SideFlairsRight />
+      <LeftRibbon />
+      <RightRibbon />
 
       <section className="hero" aria-label="UNIPYQ Coming Soon">
         <div className="logo-wrap">
@@ -146,7 +107,7 @@ function App() {
         </div>
 
         <div className="coming-soon-block">
-          <span className="accent-line" aria-hidden="true" />
+          <span className="accent-rule" aria-hidden="true" />
           <h1 className="coming-soon-title">Coming Soon</h1>
         </div>
       </section>

@@ -7,7 +7,7 @@
   justify-content: center;
   padding: 2rem;
   overflow: hidden;
-  background-color: var(--bg-page);
+  background-color: #ffffff;
 }
 
 .hero {
@@ -17,8 +17,8 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 1.4rem;
-  animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  gap: 1.5rem;
+  animation: fadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .logo-wrap {
@@ -28,7 +28,7 @@
 }
 
 .logo {
-  width: min(340px, 76vw);
+  width: min(350px, 76vw);
   height: auto;
   display: block;
   user-select: none;
@@ -38,63 +38,55 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
-.accent-line {
-  width: 44px;
-  height: 3px;
-  background-color: var(--accent-green);
+.accent-rule {
+  width: 36px;
+  height: 2px;
+  background-color: #00a859;
 }
 
 .coming-soon-title {
-  font-size: clamp(1.1rem, 2.2vw, 1.35rem);
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--text-primary);
+  font-family: 'Newsreader', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.5rem, 2.8vw, 1.95rem);
+  letter-spacing: 0.02em;
+  color: #262626;
 }
 
-.flairs {
+.ribbon {
   position: absolute;
-  top: 50%;
-  width: clamp(200px, 26vw, 380px);
-  height: auto;
-  max-height: 92vh;
+  top: 0;
+  height: 100vh;
+  width: clamp(180px, 24vw, 360px);
   z-index: 1;
   pointer-events: none;
-  transform: translateY(-50%);
 }
 
-.flairs-left {
+.ribbon-left {
   left: 0;
-  animation: flairInLeft 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+  animation: slideLeft 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.flairs-right {
+.ribbon-right {
   right: 0;
-  animation: flairInRight 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+  animation: slideRight 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@media (max-width: 900px) {
-  .flairs {
-    width: clamp(130px, 24vw, 210px);
-    opacity: 0.88;
-  }
-}
-
-@media (max-width: 600px) {
-  .flairs {
-    width: 115px;
-    opacity: 0.75;
+@media (max-width: 768px) {
+  .ribbon {
+    width: 130px;
+    opacity: 0.85;
   }
 
-  .flairs-left {
-    left: -24px;
+  .ribbon-left {
+    left: -30px;
   }
 
-  .flairs-right {
-    right: -24px;
+  .ribbon-right {
+    right: -30px;
   }
 }
 
@@ -109,24 +101,24 @@
   }
 }
 
-@keyframes flairInLeft {
+@keyframes slideLeft {
   from {
     opacity: 0;
-    transform: translate(-28px, -50%);
+    transform: translateX(-24px);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%);
+    transform: translateX(0);
   }
 }
 
-@keyframes flairInRight {
+@keyframes slideRight {
   from {
     opacity: 0;
-    transform: translate(28px, -50%);
+    transform: translateX(24px);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%);
+    transform: translateX(0);
   }
 }

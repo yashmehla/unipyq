@@ -4,79 +4,66 @@ function SideFlairsLeft() {
   return (
     <svg
       className="flairs flairs-left"
-      viewBox="0 0 260 520"
+      viewBox="0 0 360 760"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {/* Curved ribbons / squiggles */}
+      {/* Large sweeping arc bleeding off left edge */}
       <path
-        d="M44 108C64 96 76 116 96 104"
+        d="M-30 90C95 90 170 165 170 285"
         stroke="#00A859"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M118 256C106 276 128 292 114 312"
-        stroke="#F59E0B"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M52 388C72 374 92 392 112 378"
-        stroke="#FB7185"
-        strokeWidth="4.5"
+        strokeWidth="26"
         strokeLinecap="round"
       />
 
-      {/* Tilted confetti dashes */}
+      {/* Bold rotated capsule */}
       <rect
-        x="138"
-        y="74"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(-28 138 74)"
-        fill="#262626"
+        x="120"
+        y="36"
+        width="88"
+        height="30"
+        rx="15"
+        transform="rotate(-24 120 36)"
+        fill="#FBBF24"
       />
-      <rect
-        x="36"
-        y="214"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(34 36 214)"
-        fill="#38BDF8"
+
+      {/* Chunky wavy ribbon */}
+      <path
+        d="M18 395C66 360 112 435 162 396C196 369 224 398 250 382"
+        stroke="#FB7185"
+        strokeWidth="18"
+        strokeLinecap="round"
       />
+
+      {/* Bold geometric diamond / triangle */}
+      <polygon points="48,255 112,285 62,332" fill="#262626" />
+
+      {/* Large solid circle bleeding off edge */}
+      <circle cx="16" cy="545" r="54" fill="#38BDF8" />
+
+      {/* Medium emerald pill */}
       <rect
-        x="156"
-        y="334"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(-18 156 334)"
+        x="96"
+        y="505"
+        width="104"
+        height="32"
+        rx="16"
+        transform="rotate(28 96 505)"
         fill="#00A859"
       />
-      <rect
-        x="82"
-        y="452"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(24 82 452)"
-        fill="#F59E0B"
+
+      {/* Bottom sweeping curve */}
+      <path
+        d="M-20 690C58 640 128 698 205 645"
+        stroke="#FBBF24"
+        strokeWidth="20"
+        strokeLinecap="round"
       />
 
-      {/* Geometric triangles & dots */}
-      <polygon points="94,162 110,170 98,184" fill="#F59E0B" />
-      <polygon points="48,308 62,298 64,316" fill="#00A859" />
-      <polygon points="168,424 182,434 166,442" fill="#38BDF8" />
-
-      <circle cx="176" cy="148" r="6" fill="#FB7185" />
-      <circle cx="72" cy="54" r="5" fill="#F59E0B" />
-      <circle cx="146" cy="212" r="4.5" fill="#00A859" />
-      <circle cx="32" cy="442" r="5.5" fill="#262626" />
-      <circle cx="192" cy="276" r="4.5" fill="#38BDF8" />
+      {/* Crisp accent dots */}
+      <circle cx="228" cy="184" r="14" fill="#262626" />
+      <circle cx="195" cy="462" r="11" fill="#FB7185" />
     </svg>
   );
 }
@@ -85,79 +72,59 @@ function SideFlairsRight() {
   return (
     <svg
       className="flairs flairs-right"
-      viewBox="0 0 260 520"
+      viewBox="0 0 360 760"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {/* Curved ribbons / squiggles */}
-      <path
-        d="M216 122C196 110 184 130 164 118"
-        stroke="#00A859"
-        strokeWidth="5"
-        strokeLinecap="round"
+      {/* Large top-right solid circle bleeding off edge */}
+      <circle cx="344" cy="145" r="58" fill="#00A859" />
+
+      {/* Bold tilted capsule */}
+      <rect
+        x="150"
+        y="88"
+        width="96"
+        height="30"
+        rx="15"
+        transform="rotate(22 150 88)"
+        fill="#FB7185"
       />
+
+      {/* Sweeping wave ribbon */}
       <path
-        d="M142 238C154 258 132 274 146 294"
-        stroke="#FB7185"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M208 398C188 384 168 402 148 388"
-        stroke="#F59E0B"
-        strokeWidth="4.5"
+        d="M110 282C155 244 202 316 252 276C290 245 325 274 375 256"
+        stroke="#FBBF24"
+        strokeWidth="20"
         strokeLinecap="round"
       />
 
-      {/* Tilted confetti dashes */}
-      <rect
-        x="104"
-        y="68"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(28 104 68)"
-        fill="#262626"
+      {/* Bold geometric triangle */}
+      <polygon points="314,352 246,388 298,434" fill="#38BDF8" />
+
+      {/* Large sweeping arc at bottom right */}
+      <path
+        d="M390 480C265 480 190 555 190 675"
+        stroke="#262626"
+        strokeWidth="26"
+        strokeLinecap="round"
       />
+
+      {/* Chunky emerald pill */}
       <rect
-        x="206"
-        y="218"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(-34 206 218)"
-        fill="#F59E0B"
-      />
-      <rect
-        x="86"
-        y="344"
-        width="18"
-        height="7"
-        rx="3.5"
-        transform="rotate(20 86 344)"
+        x="148"
+        y="468"
+        width="98"
+        height="32"
+        rx="16"
+        transform="rotate(-26 148 468)"
         fill="#00A859"
       />
-      <rect
-        x="162"
-        y="456"
-        width="16"
-        height="7"
-        rx="3.5"
-        transform="rotate(-24 162 456)"
-        fill="#38BDF8"
-      />
 
-      {/* Geometric triangles & dots */}
-      <polygon points="166,174 150,182 162,196" fill="#38BDF8" />
-      <polygon points="212,312 198,302 196,320" fill="#00A859" />
-      <polygon points="92,420 78,430 94,438" fill="#FB7185" />
-
-      <circle cx="84" cy="144" r="6" fill="#F59E0B" />
-      <circle cx="188" cy="58" r="5" fill="#FB7185" />
-      <circle cx="114" cy="216" r="4.5" fill="#00A859" />
-      <circle cx="228" cy="444" r="5.5" fill="#262626" />
-      <circle cx="68" cy="282" r="4.5" fill="#38BDF8" />
+      {/* Crisp accent dots */}
+      <circle cx="132" cy="186" r="13" fill="#38BDF8" />
+      <circle cx="145" cy="610" r="15" fill="#FBBF24" />
+      <circle cx="298" cy="655" r="12" fill="#FB7185" />
     </svg>
   );
 }

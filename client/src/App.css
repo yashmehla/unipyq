@@ -58,35 +58,43 @@
 .flairs {
   position: absolute;
   top: 50%;
-  width: clamp(130px, 18vw, 240px);
+  width: clamp(200px, 26vw, 380px);
   height: auto;
+  max-height: 92vh;
   z-index: 1;
   pointer-events: none;
   transform: translateY(-50%);
 }
 
 .flairs-left {
-  left: clamp(0.5rem, 3vw, 3.5rem);
-  animation: flairInLeft 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+  left: 0;
+  animation: flairInLeft 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
 }
 
 .flairs-right {
-  right: clamp(0.5rem, 3vw, 3.5rem);
-  animation: flairInRight 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+  right: 0;
+  animation: flairInRight 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .flairs {
-    width: 96px;
+    width: clamp(130px, 24vw, 210px);
+    opacity: 0.88;
+  }
+}
+
+@media (max-width: 600px) {
+  .flairs {
+    width: 115px;
     opacity: 0.75;
   }
 
   .flairs-left {
-    left: -12px;
+    left: -24px;
   }
 
   .flairs-right {
-    right: -12px;
+    right: -24px;
   }
 }
 
@@ -104,21 +112,21 @@
 @keyframes flairInLeft {
   from {
     opacity: 0;
-    transform: translate(-16px, -50%) scale(0.95);
+    transform: translate(-28px, -50%);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%) scale(1);
+    transform: translate(0, -50%);
   }
 }
 
 @keyframes flairInRight {
   from {
     opacity: 0;
-    transform: translate(16px, -50%) scale(0.95);
+    transform: translate(28px, -50%);
   }
   to {
     opacity: 1;
-    transform: translate(0, -50%) scale(1);
+    transform: translate(0, -50%);
   }
 }

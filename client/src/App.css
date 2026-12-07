@@ -17,8 +17,8 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 1.5rem;
-  animation: fadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  gap: 0.75rem;
+  animation: fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .logo-wrap {
@@ -28,10 +28,11 @@
 }
 
 .logo {
-  width: min(350px, 76vw);
+  width: min(380px, 80vw);
   height: auto;
   display: block;
   user-select: none;
+  margin-block: -1.5rem;
 }
 
 .coming-soon-block {
@@ -42,58 +43,82 @@
 }
 
 .accent-rule {
-  width: 36px;
-  height: 2px;
-  background-color: #00a859;
+  width: 44px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #00a859, #34d399);
 }
 
 .coming-soon-title {
   font-family: 'Newsreader', Georgia, serif;
   font-style: italic;
   font-weight: 400;
-  font-size: clamp(1.5rem, 2.8vw, 1.95rem);
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
   letter-spacing: 0.02em;
   color: #262626;
 }
 
-.ribbon {
+.side-art {
   position: absolute;
   top: 0;
   height: 100vh;
-  width: clamp(180px, 24vw, 360px);
+  width: clamp(210px, 28vw, 440px);
   z-index: 1;
   pointer-events: none;
 }
 
-.ribbon-left {
+.side-art-left {
   left: 0;
-  animation: slideLeft 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: slideInLeft 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.ribbon-right {
+.side-art-right {
   right: 0;
-  animation: slideRight 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: slideInRight 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@media (max-width: 768px) {
-  .ribbon {
-    width: 130px;
+.flair-float-slow {
+  animation: floatSlow 9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.flair-float-reverse {
+  animation: floatReverse 11s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (max-width: 900px) {
+  .side-art {
+    width: clamp(140px, 26vw, 240px);
     opacity: 0.85;
   }
+}
 
-  .ribbon-left {
-    left: -30px;
+@media (max-width: 600px) {
+  .side-art {
+    width: 130px;
+    opacity: 0.75;
   }
 
-  .ribbon-right {
-    right: -30px;
+  .side-art-left {
+    left: -34px;
+  }
+
+  .side-art-right {
+    right: -34px;
+  }
+
+  .logo {
+    margin-block: -1rem;
   }
 }
 
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -101,10 +126,10 @@
   }
 }
 
-@keyframes slideLeft {
+@keyframes slideInLeft {
   from {
     opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(-32px);
   }
   to {
     opacity: 1;
@@ -112,13 +137,33 @@
   }
 }
 
-@keyframes slideRight {
+@keyframes slideInRight {
   from {
     opacity: 0;
-    transform: translateX(24px);
+    transform: translateX(32px);
   }
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes floatReverse {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(10px);
   }
 }

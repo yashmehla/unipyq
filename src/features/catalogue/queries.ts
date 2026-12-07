@@ -1,0 +1,310 @@
+import { createClient } from '@/lib/supabase/server';
+import { normalizeSubjectCode, tokenizeSubjectQuery } from './search-tokens';
+import type {
+  Institute,
+  Programme,
+  PyqExamType,
+  Resource,
+  ResourceType,
+  Scheme,
+  Semester,
+  SubjectOffering,
+  University,
+} from '@/types/database';
+
+function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+}
+
+export async function getUniversities(): Promise<University[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('universities')
+    .select('*')
+    .eq('is_active', true)
+    .order('name');
+  return (data as University[] | null) ?? [];
+}
+
+export async function getUniversityBySlug(
+  slug: string
+): Promise<University | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('universities')
+    .select('*')
+    .eq('slug', slug)
+    .eq('is_active', true)
+    .maybeSingle();
+  return (data as University | null) ?? null;
+}
+
+export async function getInstitutesByUniversity(
+  universityId: string
+): Promise<Institute[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('institutes')
+    .select('*')
+    .eq('university_id', universityId)
+    .eq('is_active', true)
+    .order('name');
+  return (data as Institute[] | null) ?? [];
+}
+
+export async function getInstituteBySlug(
+  universityId: string,
+  slug: string
+): Promise<Institute | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('institutes')
+    .select('*')
+    .eq('university_id', universityId)
+    .eq('slug', slug)
+    .eq('is_active', true)
+    .maybeSingle();
+  return (data as Institute | null) ?? null;
+}
+
+export async function getProgrammesByUniversity(
+  universityId: string
+): Promise<Programme[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('programmes')
+    .select('*')
+    .eq('university_id', universityId)
+    .eq('is_active', true)
+    .order('name');
+  return (data as Programme[] | null) ?? [];
+}
+
+export async function getProgrammeBySlug(
+  universityId: string,
+  slug: string
+): Promise<Programme | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('programmes')
+    .select('*')
+    .eq('university_id', universityId)
+    .eq('slug', slug)
+    .eq('is_active', true)
+    .maybeSingle();
+  return (data as Programme | null) ?? null;
+}
+
+export async function getSemestersByProgramme(
+  programmeId: string
+): Promise<(Semester & { scheme?: Scheme | null })[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('semesters')
+    .select('*, scheme:schemes(*)')
+    .eq('programme_id', programmeId)
+    .order('number');
+  return (
+    (data as (Semester & { scheme?: Scheme | null })[] | null) ?? []
+  );
+}
+
+export async function getSubjectOfferingsForSemester(
+  programmeId: string,
+  semesterNumber: number,
+  instituteId?: string
+): Promise<SubjectOffering[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+
+  const { data: semRows } = await supabase
+    .from('semesters')
+    .select('id')
+    .eq('programme_id', programmeId)
+    .eq('number', semesterNumber);
+
+  const semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
+    (s) => s.id
+  );
+  if (semesterIds.length === 0) return [];
+
+  let query = supabase
+    .from('subject_offerings')
+    .select('*')
+    .in('semester_id', semesterIds)
+    .eq('is_active', true)
+    .order('subject_code');
+
+  if (instituteId) {
+    query = query.or(`institute_id.eq.${instituteId},institute_id.is.null`);
+  }
+
+  const { data } = await query;
+  return (data as SubjectOffering[] | null) ?? [];
+}
+
+export async function getSubjectOfferingBySlug(
+  programmeId: string,
+  semesterNumber: number,
+  subjectSlug: string
+): Promise<SubjectOffering | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+
+  const { data: semRows } = await supabase
+    .from('semesters')
+    .select('id')
+    .eq('programme_id', programmeId)
+    .eq('number', semesterNumber);
+
+  const semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
+    (s) => s.id
+  );
+  if (semesterIds.length === 0) return null;
+
+  const { data } = await supabase
+    .from('subject_offerings')
+    .select('*')
+    .in('semester_id', semesterIds)
+    .eq('slug', subjectSlug)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  return (data as SubjectOffering | null) ?? null;
+}
+
+export interface ResourceFilterOptions {
+  type?: ResourceType;
+  examType?: PyqExamType;
+  year?: number;
+}
+
+export async function getApprovedResourcesForSubject(
+  offering: SubjectOffering,
+  instituteId: string,
+  filters: ResourceFilterOptions = {}
+): Promise<Resource[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+
+  // University-wide end-sem/shared papers OR this institute's mid-sem/notes/videos
+  let query = supabase
+    .from('resources')
+    .select('*')
+    .eq('status', 'approved')
+    .eq('subject_offering_id', offering.id)
+    .or(
+      `scope.eq.university,scope.eq.shared,and(scope.eq.institute,institute_id.eq.${instituteId})`
+    )
+    .order('exam_year', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false });
+
+  if (filters.type) {
+    query = query.eq('resource_type', filters.type);
+  }
+  if (filters.examType) {
+    query = query.eq('pyq_exam_type', filters.examType);
+  }
+  if (filters.year) {
+    query = query.eq('exam_year', filters.year);
+  }
+
+  const { data } = await query;
+  return (data as Resource[] | null) ?? [];
+}
+
+export interface SearchParamsInput {
+  q?: string;
+  universityId?: string;
+  resourceType?: ResourceType;
+  examType?: PyqExamType;
+}
+
+export async function searchCatalogueAndResources(params: SearchParamsInput): Promise<{
+  subjects: (SubjectOffering & {
+    university?: University | null;
+    institute?: Institute | null;
+    programme?: Programme | null;
+    semester?: Semester | null;
+  })[];
+  resources: Resource[];
+}> {
+  if (!isSupabaseConfigured()) {
+    return { subjects: [], resources: [] };
+  }
+
+  const supabase = await createClient();
+  const { normalizedCode } = tokenizeSubjectQuery(params.q ?? '');
+  const rawQuery = (params.q ?? '').trim();
+
+  let subjQuery = supabase
+    .from('subject_offerings')
+    .select(
+      '*, university:universities(*), institute:institutes(*), programme:programmes(*), semester:semesters(*)'
+    )
+    .eq('is_active', true)
+    .limit(20);
+
+  if (params.universityId) {
+    subjQuery = subjQuery.eq('university_id', params.universityId);
+  }
+
+  if (rawQuery) {
+    const safeLike = rawQuery.replace(/[%_,()]/g, '');
+    const normLike = normalizeSubjectCode(rawQuery);
+    subjQuery = subjQuery.or(
+      `subject_name.ilike.%${safeLike}%,subject_code.ilike.%${safeLike}%,normalized_code.ilike.%${normLike}%`
+    );
+  }
+
+  let resQuery = supabase
+    .from('resources')
+    .select('*')
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  if (params.universityId) {
+    resQuery = resQuery.eq('university_id', params.universityId);
+  }
+  if (params.resourceType) {
+    resQuery = resQuery.eq('resource_type', params.resourceType);
+  }
+  if (params.examType) {
+    resQuery = resQuery.eq('pyq_exam_type', params.examType);
+  }
+  if (rawQuery) {
+    const safeLike = rawQuery.replace(/[%_,()]/g, '');
+    resQuery = resQuery.or(
+      `title.ilike.%${safeLike}%,subject_name.ilike.%${safeLike}%,subject_code.ilike.%${safeLike}%,subject_code.ilike.%${normalizedCode}%`
+    );
+  }
+
+  const [{ data: subjects }, { data: resources }] = await Promise.all([
+    subjQuery,
+    resQuery,
+  ]);
+
+  return {
+    subjects:
+      (subjects as
+        | (SubjectOffering & {
+            university?: University | null;
+            institute?: Institute | null;
+            programme?: Programme | null;
+            semester?: Semester | null;
+          })[]
+        | null) ?? [],
+    resources: (resources as Resource[] | null) ?? [],
+  };
+}

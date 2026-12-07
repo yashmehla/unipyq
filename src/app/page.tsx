@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, BookOpen, FileText, Search, Youtube } from 'lucide-react';
+import { getAuthSession } from '@/features/auth/server';
 import { getUniversities } from '@/features/catalogue/queries';
 
 export default async function HomePage() {
-  const universities = await getUniversities();
+  const [universities, { user, profile }] = await Promise.all([
+    getUniversities(),
+    getAuthSession(),
+  ]);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
@@ -58,6 +62,17 @@ export default async function HomePage() {
             Browse Catalogue
             <ArrowRight className="h-4 w-4 text-emerald-600" />
           </Link>
+          {user && (
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
+            >
+              {profile?.current_semester
+                ? `My Sem ${profile.current_semester} Feed`
+                : 'My Dashboard'}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </div>
       </section>
 

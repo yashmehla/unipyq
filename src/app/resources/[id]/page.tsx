@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getPublicEnv } from '@/lib/env';
 import { getStorageProvider } from '@/features/storage';
 import { getYouTubeNoCookieEmbedUrl } from '@/features/resources/youtube';
+import { ResourceActions } from '@/features/student/components/ResourceActions';
 import type { Resource } from '@/types/database';
 
 interface Props {
@@ -53,6 +54,40 @@ export default async function ResourceDetailPage({ params }: Props) {
   const { id } = await params;
   const resource = await getResource(id);
   if (!resource) notFound();
+
+  let isSignedIn = false;
+  let initialBookmarked = false;
+  let initialSolved = false;
+
+  if (
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  ) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      isSignedIn = true;
+      const [{ data: bm }, { data: prog }] = await Promise.all([
+        supabase
+          .from('bookmarks')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('resource_id', resource.id)
+          .maybeSingle(),
+        supabase
+          .from('study_progress')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('resource_id', resource.id)
+          .eq('is_solved', true)
+          .maybeSingle(),
+      ]);
+      initialBookmarked = Boolean(bm);
+      initialSolved = Boolean(prog);
+    }
+  }
 
   let fileReadUrl: string | null = null;
   if (resource.resource_type !== 'video_link' && resource.storage_key) {
@@ -102,6 +137,12 @@ export default async function ResourceDetailPage({ params }: Props) {
                 : ''}
             </p>
           )}
+          <ResourceActions
+            resourceId={resource.id}
+            isSignedIn={isSignedIn}
+            initialBookmarked={initialBookmarked}
+            initialSolved={initialSolved}
+          />
         </div>
 
         {fileReadUrl && (

@@ -16,10 +16,10 @@ export default async function HomePage() {
         <Image
           src="/logo.png"
           alt="UniPYQ — A CodeLABS Project"
-          width={240}
-          height={240}
+          width={288}
+          height={288}
           priority
-          className="-my-10 h-auto w-56 select-none"
+          className="-my-12 h-auto w-72 select-none"
         />
 
         <h1 className="mt-4 max-w-2xl text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl">

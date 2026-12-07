@@ -29,7 +29,7 @@
 }
 
 .logo {
-  width: min(360px, 82vw);
+  width: min(440px, 86vw);
   height: auto;
   display: block;
   user-select: none;
@@ -110,7 +110,7 @@
   }
 
   .logo {
-    width: min(300px, 84vw);
+    width: min(350px, 88vw);
   }
 }
 

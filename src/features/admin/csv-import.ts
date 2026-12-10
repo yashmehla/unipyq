@@ -5,17 +5,34 @@ const maxReportedErrors = 10;
 
 export const csvSubjectUpdateSchema = z
   .object({
+    action: z.enum(['add', 'update']),
+    subject_offering_id: z.string().uuid().optional(),
     current_subject_code: z.string().trim().max(40).optional(),
     subject_code: z.string().trim().min(2, 'Subject code is required').max(40, 'Subject code must be 40 characters or fewer'),
     subject_name: z.string().trim().min(2, 'Subject name is required').max(160, 'Subject name must be 160 characters or fewer'),
     subject_slug: z.string().trim().max(200).optional(),
   })
   .superRefine((row, context) => {
-    if (!row.current_subject_code && !row.subject_slug) {
+    if (
+      row.action === 'update' &&
+      !row.subject_offering_id &&
+      !row.current_subject_code &&
+      !row.subject_slug
+    ) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['current_subject_code'],
-        message: 'Include the current subject code or an existing subject slug to identify the subject',
+        message: 'An update row needs its record ID, current subject code, or existing subject slug',
+      });
+    }
+    if (
+      row.action === 'add' &&
+      (row.subject_offering_id || row.current_subject_code || row.subject_slug)
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['action'],
+        message: 'For a new subject, leave the ID and current-code fields blank',
       });
     }
     if (row.current_subject_code && row.current_subject_code.length < 2) {
@@ -36,12 +53,20 @@ export interface CsvParseResult {
 }
 
 type SubjectCsvField =
+  | 'action'
+  | 'subject_offering_id'
   | 'current_subject_code'
   | 'subject_code'
   | 'subject_name'
   | 'subject_slug';
 
 const headerAliases: Record<string, SubjectCsvField> = {
+  action: 'action',
+  operation: 'action',
+  subject_offering_id: 'subject_offering_id',
+  offering_id: 'subject_offering_id',
+  record_id: 'subject_offering_id',
+  id: 'subject_offering_id',
   current_subject_code: 'current_subject_code',
   current_code: 'current_subject_code',
   old_subject_code: 'current_subject_code',
@@ -181,11 +206,15 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
 
   const parseRecord = (columns: string[], lineNumber: number) => {
     let rawCurrentCode = '';
+    let rawAction = '';
+    let rawOfferingId = '';
     let rawSubjectCode = '';
     let rawSubjectName = '';
     let rawSubjectSlug = '';
 
     if (hasRecognizedHeader) {
+      rawAction = columns[headerIndexes.get('action') ?? -1] ?? '';
+      rawOfferingId = columns[headerIndexes.get('subject_offering_id') ?? -1] ?? '';
       rawCurrentCode = columns[headerIndexes.get('current_subject_code') ?? -1] ?? '';
       rawSubjectCode = columns[headerIndexes.get('subject_code') ?? -1] ?? '';
       rawSubjectName = columns[headerIndexes.get('subject_name') ?? -1] ?? '';
@@ -207,9 +236,21 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
     const normalizedSlug = subjectSlugPattern.test(rawSubjectSlug.trim().toLowerCase())
       ? rawSubjectSlug.trim().toLowerCase()
       : '';
-    const currentCode = rawCurrentCode.trim() || (!normalizedSlug ? rawSubjectCode.trim() : '');
+    const actionValue = rawAction.trim().toLowerCase();
+    const action =
+      actionValue === 'new' || actionValue === 'insert'
+        ? 'add'
+        : actionValue === 'edit'
+          ? 'update'
+          : actionValue || 'update';
+    const isAdd = action === 'add';
+    const currentCode = isAdd
+      ? ''
+      : rawCurrentCode.trim() || (!normalizedSlug ? rawSubjectCode.trim() : '');
     const subjectCode = rawSubjectCode.trim() || currentCode;
     const record = {
+      action,
+      ...(rawOfferingId.trim() ? { subject_offering_id: rawOfferingId.trim() } : {}),
       ...(currentCode ? { current_subject_code: currentCode } : {}),
       subject_code: subjectCode,
       subject_name: rawSubjectName,
@@ -228,14 +269,25 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
       return;
     }
 
-    const lookupKey = parsed.data.current_subject_code
-      ? `code:${parsed.data.current_subject_code.toLowerCase()}`
-      : `slug:${parsed.data.subject_slug?.toLowerCase()}`;
-    if (seenLookups.has(lookupKey)) {
+    const lookupKeys =
+      parsed.data.action === 'add'
+        ? [`add:${parsed.data.subject_code.replace(/[^a-z0-9]/gi, '').toUpperCase()}`]
+        : [
+            parsed.data.subject_offering_id
+              ? `id:${parsed.data.subject_offering_id}`
+              : null,
+            parsed.data.current_subject_code
+              ? `code:${parsed.data.current_subject_code.toLowerCase()}`
+              : null,
+            parsed.data.subject_slug
+              ? `slug:${parsed.data.subject_slug.toLowerCase()}`
+              : null,
+          ].filter((key): key is string => key !== null);
+    if (lookupKeys.some((key) => seenLookups.has(key))) {
       errorCount += addError(errors, lineNumber, 'This subject appears more than once in the CSV');
       return;
     }
-    seenLookups.add(lookupKey);
+    lookupKeys.forEach((key) => seenLookups.add(key));
     validRows.push({ lineNumber, data: parsed.data });
   };
 

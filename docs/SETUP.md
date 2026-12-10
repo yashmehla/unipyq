@@ -9,7 +9,7 @@
 - **Already built & verified in `dev/mvp`:**
   - Next.js (App Router, strict TypeScript), Tailwind CSS, Zod, React Hook Form, Vitest unit tests
   - Database schema, triggers, search indexes, and default-deny RLS policies (`supabase/migrations/`) + KUK/JMIT B.Tech CSE Sem 3 seed (`supabase/seed.sql`)
-  - Auth (Google + Email), profile onboarding, scoped CR upload dashboard, moderation queue, admin console (including scheme editing, scoped subject edits, protected deletion of unused catalogue entries, and context-selected CSV bulk subject updates), bookmarks, solved checklist, DPDP export/delete, SEO (`robots.txt`, `sitemap.xml`), security headers, draft legal pages, and `no_push` Git guard.
+  - Auth (Google + Email), profile onboarding, scoped CR upload dashboard, moderation queue, admin console (including scheme editing, scoped subject edits, individual subject deletion, protected deletion of unused catalogue entries, and context-selected CSV bulk additions/updates), bookmarks, solved checklist, DPDP export/delete, SEO (`robots.txt`, `sitemap.xml`), security headers, draft legal pages, and `no_push` Git guard.
 - **Only you can do manually:**
   - Creating Supabase, Cloudflare, Vercel, and analytics accounts (and entering any card if you choose R2)
   - Enabling Google OAuth, Turnstile, and copying API keys into `.env.local` / Vercel / GitHub Secrets
@@ -214,7 +214,7 @@ See `docs/STORAGE_SWAP.md` for `STORAGE_PROVIDER=b2` variables.
 
 ## 14. Scaling: Adding Institutes/Universities & Merging Subjects
 
-- **New institute/university:** Create the entry in `/admin`. To update many existing subjects, choose their university, institute, programme, scheme, and semester, download the current subjects as CSV, then validate before applying the edits. Zero code changes needed.
+- **New institute/university:** Create the entry in `/admin`. To add or update many subjects, choose their university, institute, programme, scheme, and semester, download the current subjects as CSV, mark added rows with `action=add`, and validate before applying. Rows omitted from a CSV are left unchanged. Zero code changes needed.
 - **Merging equivalent subjects later:** Follow `docs/SUBJECT_EQUIVALENCE.md` (data-only SQL update on `subject_offerings.canonical_subject_id` + `subject_equivalences`).
 
 ---

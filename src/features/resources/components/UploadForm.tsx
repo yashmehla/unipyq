@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileUp, Link2, Loader2, Youtube } from 'lucide-react';
 import { MAX_PDF_BYTES } from '@/lib/security/pdf';
+import {
+  TurnstileWidget,
+  turnstileIsRequired,
+} from '@/lib/security/TurnstileWidget';
 import type { SubjectOffering } from '@/types/database';
 
 interface UploadFormProps {
@@ -30,11 +34,17 @@ export function UploadForm({ offerings }: UploadFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    if (turnstileIsRequired && !turnstileToken) {
+      setError('Complete the bot verification before submitting.');
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -120,6 +130,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
           contributor_name: contributorName || undefined,
           class_or_teacher_source: classSource || undefined,
           original_material_confirmed: confirmed,
+          turnstile_token: turnstileToken ?? undefined,
         }),
       });
 
@@ -130,7 +141,13 @@ export function UploadForm({ offerings }: UploadFormProps) {
       };
 
       if (!createRes.ok) {
-        setError(createJson.error ?? 'Failed to submit resource.');
+        setError(
+          createJson.error === 'Bot verification failed'
+            ? 'Bot verification failed. Please retry; if it persists, check the Cloudflare site key, secret key, and allowed hostname.'
+            : (createJson.error ?? 'Failed to submit resource.')
+        );
+        setTurnstileToken(null);
+        setTurnstileResetKey((key) => key + 1);
         setSubmitting(false);
         return;
       }
@@ -146,9 +163,13 @@ export function UploadForm({ offerings }: UploadFormProps) {
       setYoutubeUrl('');
       setFile(null);
       setConfirmed(false);
+      setTurnstileToken(null);
+      setTurnstileResetKey((key) => key + 1);
       router.refresh();
     } catch {
       setError('Unexpected error during upload.');
+      setTurnstileToken(null);
+      setTurnstileResetKey((key) => key + 1);
     } finally {
       setSubmitting(false);
     }
@@ -413,6 +434,10 @@ export function UploadForm({ offerings }: UploadFormProps) {
           {error}
         </p>
       )}
+      <TurnstileWidget
+        onTokenChange={setTurnstileToken}
+        resetKey={turnstileResetKey}
+      />
       {successMsg && (
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
           {successMsg}
@@ -421,7 +446,11 @@ export function UploadForm({ offerings }: UploadFormProps) {
 
       <button
         type="submit"
-        disabled={submitting || offerings.length === 0}
+        disabled={
+          submitting ||
+          offerings.length === 0 ||
+          (turnstileIsRequired && !turnstileToken)
+        }
         className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-60"
       >
         {submitting ? (

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, ExternalLink, Trash2, XCircle } from 'lucide-react';
 import type { Resource } from '@/types/database';
+import { ResourceManager } from './ResourceManager';
 
 interface ReportRow {
   id: string;
@@ -20,6 +21,7 @@ interface ModerationQueueProps {
   pendingResources: Resource[];
   openReports: ReportRow[];
   recentlyApproved: Resource[];
+  manageableResources: Resource[];
   queueError: string | null;
 }
 
@@ -27,11 +29,15 @@ export function ModerationQueue({
   pendingResources,
   openReports,
   recentlyApproved,
+  manageableResources,
   queueError,
 }: ModerationQueueProps) {
   const router = useRouter();
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'submissions' | 'reports' | 'resources'>(
+    'submissions'
+  );
   const [feedback, setFeedback] = useState<{
     message: string;
     isError: boolean;
@@ -73,8 +79,21 @@ export function ModerationQueue({
 
   async function handleReportAction(
     reportId: string,
-    status: 'resolved' | 'dismissed'
+    status: 'resolved' | 'dismissed',
+    removeResource = false
   ) {
+    const resolutionNote = reasons[reportId]?.trim();
+    if (removeResource && !resolutionNote) {
+      setFeedback({ message: 'Add a reason before removing the reported resource.', isError: true });
+      return;
+    }
+    if (
+      removeResource &&
+      !window.confirm('Remove this resource from UniPYQ and resolve the report?')
+    ) {
+      return;
+    }
+
     setBusyId(reportId);
     setFeedback(null);
     try {
@@ -84,12 +103,18 @@ export function ModerationQueue({
         body: JSON.stringify({
           report_id: reportId,
           status,
-          resolution_notes: reasons[reportId] || undefined,
+          resolution_notes: resolutionNote || undefined,
+          remove_resource: removeResource,
         }),
       });
       const json = (await res.json()) as { error?: string };
       if (res.ok) {
-        setFeedback({ message: `Report marked ${status}.`, isError: false });
+        setFeedback({
+          message: removeResource
+            ? 'Resource removed and report resolved.'
+            : `Report marked ${status}.`,
+          isError: false,
+        });
         router.refresh();
       } else {
         setFeedback({
@@ -138,6 +163,30 @@ export function ModerationQueue({
         </p>
       )}
 
+      <nav className="flex flex-wrap gap-2 border-b border-neutral-200 pb-3" aria-label="Moderation sections">
+        {([
+          ['submissions', `Submissions (${pendingResources.length})`],
+          ['reports', `Reports (${openReports.length})`],
+          ['resources', `Manage resources (${manageableResources.length})`],
+        ] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            aria-current={activeTab === tab ? 'page' : undefined}
+            onClick={() => setActiveTab(tab)}
+            className={`rounded-lg px-4 py-2 text-sm font-medium ${
+              activeTab === tab
+                ? 'bg-emerald-700 text-white'
+                : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {activeTab === 'submissions' && (
+        <>
       <section>
         <h2 className="text-lg font-semibold text-neutral-900">
           Pending Submissions ({pendingResources.length})
@@ -275,8 +324,10 @@ export function ModerationQueue({
           </div>
         )}
       </section>
+        </>
+      )}
 
-      <section>
+      {activeTab === 'reports' && <section>
         <h2 className="text-lg font-semibold text-neutral-900">
           Open Reports ({openReports.length})
         </h2>
@@ -306,6 +357,22 @@ export function ModerationQueue({
                     Contact: {rep.reporter_contact_email}
                   </p>
                 )}
+                <label className="mt-3 block">
+                  <span className="sr-only">Resolution or removal reason</span>
+                  <input
+                    type="text"
+                    maxLength={500}
+                    placeholder="Resolution note (required to remove the resource)"
+                    value={reasons[rep.id] ?? ''}
+                    onChange={(event) =>
+                      setReasons((previous) => ({
+                        ...previous,
+                        [rep.id]: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs"
+                  />
+                </label>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -313,7 +380,16 @@ export function ModerationQueue({
                     onClick={() => handleReportAction(rep.id, 'resolved')}
                     className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
                   >
-                    Mark Resolved
+                    Resolve (keep resource)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === rep.id || !reasons[rep.id]?.trim()}
+                    onClick={() => handleReportAction(rep.id, 'resolved', true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove resource &amp; resolve
                   </button>
                   <button
                     type="button"
@@ -328,7 +404,11 @@ export function ModerationQueue({
             ))}
           </div>
         )}
-      </section>
+      </section>}
+
+      {activeTab === 'resources' && (
+        <ResourceManager resources={manageableResources} />
+      )}
     </div>
   );
 }

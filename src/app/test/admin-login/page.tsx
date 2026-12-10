@@ -2,11 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +31,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      router.push('/test/admin');
-      router.refresh();
+      window.location.assign('/test/admin');
     } catch {
       setError('Network error during admin sign-in');
       setLoading(false);

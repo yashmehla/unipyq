@@ -25,6 +25,29 @@ interface AdminUserSummary {
   email: string;
 }
 
+interface CsvImportResult {
+  dryRun?: boolean;
+  validCount?: number;
+  insertedCount?: number;
+  errors?: { lineNumber: number; message: string }[];
+  preview?: {
+    lineNumber: number;
+    data: {
+      subject_code: string;
+      subject_name: string;
+      university_slug: string;
+      institute_slug: string;
+      programme_slug: string;
+      scheme_code: string;
+      semester_number: number;
+    };
+  }[];
+  error?: string;
+}
+
+const CSV_TEMPLATE =
+  'university_slug,institute_slug,programme_slug,scheme_code,semester_number,subject_code,subject_name,subject_slug\n';
+
 interface AdminConsoleProps {
   isSuperAdmin: boolean;
   autoPublishSetting: { enabled: boolean; threshold: number };
@@ -58,6 +81,15 @@ export function AdminConsole({
   subjectOfferings,
 }: AdminConsoleProps) {
   const router = useRouter();
+  const [activePanel, setActivePanel] = useState<
+    'catalogue' | 'access' | 'settings'
+  >('catalogue');
+  const [catalogueMode, setCatalogueMode] = useState<
+    'edit' | 'create' | 'bulk'
+  >('edit');
+  const [catalogueEditor, setCatalogueEditor] = useState<
+    'subjects' | 'institutes' | 'schemes'
+  >('subjects');
 
   // Auto-publish setting state
   const [autoEnabled, setAutoEnabled] = useState(autoPublishSetting.enabled);
@@ -148,9 +180,12 @@ export function AdminConsole({
 
   // CSV import state
   const [csvText, setCsvText] = useState(
-    'university_slug,institute_slug,programme_slug,scheme_code,semester_number,subject_code,subject_name,subject_slug\n'
+    CSV_TEMPLATE
   );
-  const [csvReport, setCsvReport] = useState<string | null>(null);
+  const [csvReady, setCsvReady] = useState(false);
+  const [csvLoading, setCsvLoading] = useState(false);
+  const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null);
+  const [csvError, setCsvError] = useState<string | null>(null);
 
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -372,33 +407,195 @@ export function AdminConsole({
     }
   }
 
+  function downloadCsvTemplate() {
+    const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'unipyq-catalogue-template.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  async function loadCsvFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setCsvReady(false);
+    setCsvResult(null);
+    setCsvError(null);
+    try {
+      setCsvText(await file.text());
+    } catch {
+      setCsvError('Could not read the selected CSV file.');
+    }
+  }
+
   async function runCsvImport(dryRun: boolean) {
-    setCsvReport(null);
-    const res = await fetch('/api/admin/import-csv', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ csv: csvText, dryRun }),
-    });
-    const json = await res.json();
-    setCsvReport(JSON.stringify(json, null, 2));
-    if (!dryRun && res.ok) router.refresh();
+    setCsvLoading(true);
+    setCsvError(null);
+    setCsvResult(null);
+    setCsvReady(false);
+    try {
+      const res = await fetch('/api/admin/import-csv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv: csvText, dryRun }),
+      });
+      const json = (await res.json()) as CsvImportResult;
+      if (!res.ok) {
+        setCsvError(json.error ?? 'The CSV request failed.');
+        return;
+      }
+
+      setCsvResult(json);
+      const hasErrors = (json.errors?.length ?? 0) > 0;
+      if (dryRun) {
+        setCsvReady(
+          json.dryRun === true &&
+            !hasErrors &&
+            (json.validCount ?? 0) > 0
+        );
+      } else {
+        setCsvReady(false);
+        if (json.dryRun === false) router.refresh();
+      }
+    } catch {
+      setCsvError('Network error while processing the CSV.');
+    } finally {
+      setCsvLoading(false);
+    }
   }
 
   return (
-    <div className="space-y-8">
-      {/* 1. Manage Catalogue */}
-      <section className="rounded-xl border border-neutral-200 bg-white p-5">
-        <h2 className="text-lg font-semibold text-neutral-900">
-          {isSuperAdmin ? 'Add Catalogue Entry' : 'Add Subject to Your Institute'}
-        </h2>
-        <p className="mt-1 text-xs text-neutral-600">
-          {isSuperAdmin
-            ? 'Create universities, institutes, programmes, schemes, semesters, or subject offerings.'
-            : 'Create a subject offering for an institute you administer.'}
-        </p>
+    <div className="space-y-6">
+      <nav
+        aria-label="Admin dashboard sections"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <button
+          type="button"
+          aria-pressed={activePanel === 'catalogue'}
+          onClick={() => setActivePanel('catalogue')}
+          className={`rounded-xl border p-4 text-left transition ${
+            activePanel === 'catalogue'
+              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
+              : 'border-neutral-200 bg-white hover:border-neutral-300'
+          }`}
+        >
+          <span className="block text-sm font-semibold text-neutral-900">Catalogue</span>
+          <span className="mt-1 block text-xs text-neutral-600">
+            {isSuperAdmin
+              ? 'Edit and create institutes, subjects, and schemes'
+              : 'Manage subjects and assign schemes for your institute'}
+          </span>
+          <span className="mt-3 block text-xs font-medium text-emerald-800">
+            {subjectOfferings.length} subject offerings
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={activePanel === 'access'}
+          onClick={() => setActivePanel('access')}
+          className={`rounded-xl border p-4 text-left transition ${
+            activePanel === 'access'
+              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
+              : 'border-neutral-200 bg-white hover:border-neutral-300'
+          }`}
+        >
+          <span className="block text-sm font-semibold text-neutral-900">Users &amp; access</span>
+          <span className="mt-1 block text-xs text-neutral-600">
+            {isSuperAdmin
+              ? 'Assign CRs and manage administrator roles'
+              : 'Assign CRs for your institute'}
+          </span>
+          <span className="mt-3 block text-xs font-medium text-emerald-800">
+            {activeRoles.length} active role assignments
+          </span>
+        </button>
+        {isSuperAdmin && (
+          <button
+            type="button"
+            aria-pressed={activePanel === 'settings'}
+            onClick={() => setActivePanel('settings')}
+            className={`rounded-xl border p-4 text-left transition ${
+              activePanel === 'settings'
+                ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
+                : 'border-neutral-200 bg-white hover:border-neutral-300'
+            }`}
+          >
+            <span className="block text-sm font-semibold text-neutral-900">Platform settings</span>
+            <span className="mt-1 block text-xs text-neutral-600">
+              Publishing settings and audit history
+            </span>
+            <span className="mt-3 block text-xs font-medium text-emerald-800">
+              Superadmin only
+            </span>
+          </button>
+        )}
+      </nav>
 
-        <form onSubmit={createCatalogueItem} className="mt-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+      {activePanel === 'catalogue' && (
+        <div className="space-y-5" role="tabpanel">
+          <div
+            role="group"
+            aria-label="Catalogue actions"
+            className="flex flex-wrap gap-2 border-b border-neutral-200 pb-3"
+          >
+            <button
+              type="button"
+              aria-pressed={catalogueMode === 'edit'}
+              onClick={() => setCatalogueMode('edit')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                catalogueMode === 'edit'
+                  ? 'bg-neutral-900 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              Edit existing
+            </button>
+            <button
+              type="button"
+              aria-pressed={catalogueMode === 'create'}
+              onClick={() => setCatalogueMode('create')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                catalogueMode === 'create'
+                  ? 'bg-neutral-900 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              Create new
+            </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                aria-pressed={catalogueMode === 'bulk'}
+                onClick={() => setCatalogueMode('bulk')}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  catalogueMode === 'bulk'
+                    ? 'bg-neutral-900 text-white'
+                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                }`}
+              >
+                Bulk import <span className="opacity-75">(advanced)</span>
+              </button>
+            )}
+          </div>
+
+          {catalogueMode === 'create' && (
+            <section className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
+              <h2 className="text-lg font-semibold text-neutral-900">
+                {isSuperAdmin ? 'Create a catalogue entry' : 'Add a subject offering'}
+              </h2>
+              <p className="mt-1 text-xs text-neutral-600">
+                {isSuperAdmin
+                  ? 'Create universities, institutes, programmes, schemes, semesters, or subject offerings.'
+                  : 'Create a subject offering for an institute you administer.'}
+              </p>
+
+              <form onSubmit={createCatalogueItem} className="mt-6 space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {isSuperAdmin ? (
               <select
                 value={catKind}
@@ -510,7 +707,7 @@ export function AdminConsole({
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <input
               type="text"
               required={catKind !== 'semester'}
@@ -578,7 +775,7 @@ export function AdminConsole({
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-4">
             <button
               type="submit"
               className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
@@ -589,9 +786,11 @@ export function AdminConsole({
           </div>
         </form>
       </section>
+          )}
 
       {/* Catalogue editing */}
-      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+      {catalogueMode === 'edit' && (
+      <section className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-neutral-900">
           {isSuperAdmin
             ? 'Edit Institutes, Subjects, and Schemes'
@@ -599,7 +798,7 @@ export function AdminConsole({
         </h2>
         <p className="mt-1 text-xs text-neutral-600">
           Select an individual record to update its details or availability.
-          Existing resources retain the subject details they were submitted with.
+          Existing resources keep the subject and scheme details they were submitted with.
         </p>
         {editMsg && (
           <p className="mt-3 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-700" role="status">
@@ -607,7 +806,53 @@ export function AdminConsole({
           </p>
         )}
 
-        <div className="mt-4 grid gap-8 lg:grid-cols-2">
+        <div className="mt-6 space-y-5">
+          <div
+            role="group"
+            aria-label="Choose catalogue editor"
+            className="flex flex-wrap gap-2"
+          >
+            <button
+              type="button"
+              aria-pressed={catalogueEditor === 'subjects'}
+              onClick={() => setCatalogueEditor('subjects')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                catalogueEditor === 'subjects'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              Subjects <span className="ml-1 opacity-75">({subjectOfferings.length})</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={catalogueEditor === 'institutes'}
+              onClick={() => setCatalogueEditor('institutes')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                catalogueEditor === 'institutes'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              Institutes <span className="ml-1 opacity-75">({institutes.length})</span>
+            </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                aria-pressed={catalogueEditor === 'schemes'}
+                onClick={() => setCatalogueEditor('schemes')}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  catalogueEditor === 'schemes'
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                }`}
+              >
+                Schemes <span className="ml-1 opacity-75">({schemes.length})</span>
+              </button>
+            )}
+          </div>
+          <div className="max-w-5xl">
+          {catalogueEditor === 'institutes' && (
           <form
             onSubmit={(e) =>
               updateCatalogueItem(e, {
@@ -688,7 +933,9 @@ export function AdminConsole({
               {savingCatalogue ? 'Saving...' : 'Save institute'}
             </button>
           </form>
+          )}
 
+          {catalogueEditor === 'subjects' && (
           <form
             onSubmit={(e) =>
               updateCatalogueItem(e, {
@@ -806,8 +1053,9 @@ export function AdminConsole({
               {savingCatalogue ? 'Saving...' : 'Save subject'}
             </button>
           </form>
+          )}
 
-          {isSuperAdmin && (
+          {isSuperAdmin && catalogueEditor === 'schemes' && (
             <form
               onSubmit={(e) =>
                 updateCatalogueItem(e, {
@@ -884,11 +1132,209 @@ export function AdminConsole({
               </button>
             </form>
           )}
+          </div>
         </div>
       </section>
+      )}
+          {isSuperAdmin && catalogueMode === 'bulk' && (
+            <section className="space-y-6 rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                    Advanced tool
+                  </p>
+                  <h2 className="mt-1 text-lg font-semibold text-neutral-900">
+                    Bulk subject import
+                  </h2>
+                  <p className="mt-1 max-w-3xl text-sm text-neutral-600">
+                    Use this when adding or updating many subjects at once. For
+                    individual changes, use Edit existing or Create new. Fill
+                    the template in a spreadsheet and export it as a CSV file.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={downloadCsvTemplate}
+                  className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+                >
+                  Download blank CSV template
+                </button>
+              </div>
+
+              <div className="rounded-lg bg-neutral-50 p-4">
+                <h3 className="text-sm font-semibold text-neutral-900">
+                  What do these columns mean?
+                </h3>
+                <p className="mt-1 text-sm text-neutral-600">
+                  A slug is the short URL identifier, not the full web address.
+                  For example, in a link containing
+                  {' '}
+                  <code className="rounded bg-white px-1 py-0.5">kurukshetra-university</code>,
+                  that text is the university slug.
+                </p>
+                <dl className="mt-4 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="font-medium text-neutral-900">university_slug</dt>
+                    <dd className="text-neutral-600">University URL identifier, e.g. kurukshetra-university.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-neutral-900">institute_slug</dt>
+                    <dd className="text-neutral-600">Campus URL identifier, e.g. jmit-radaur; leave blank for university-wide.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-neutral-900">programme_slug</dt>
+                    <dd className="text-neutral-600">Course URL identifier, e.g. btech-cse.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-neutral-900">scheme_code</dt>
+                    <dd className="text-neutral-600">The scheme code already in your catalogue, e.g. 2022.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-neutral-900">semester_number</dt>
+                    <dd className="text-neutral-600">A number from 1 to 16 for that programme and scheme.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-neutral-900">subject_code / subject_name</dt>
+                    <dd className="text-neutral-600">The official subject code and the name students should see.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-medium text-neutral-900">subject_slug</dt>
+                    <dd className="text-neutral-600">A unique lowercase URL identifier within the semester, using letters, numbers, and hyphens.</dd>
+                  </div>
+                </dl>
+                <p className="mt-4 text-sm text-neutral-600">
+                  Example row:
+                  {' '}
+                  <code className="break-all rounded bg-white px-1 py-0.5 text-xs">
+                    kurukshetra-university,jmit-radaur,btech-cse,2022,3,PCC-CS305,Programming in Python,pcc-cs305-python
+                  </code>
+                  . Replace these values with records from your own catalogue.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <label
+                  htmlFor="catalogue-csv-file"
+                  className="block text-sm font-medium text-neutral-900"
+                >
+                  Upload a CSV file
+                </label>
+                <input
+                  id="catalogue-csv-file"
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={loadCsvFile}
+                  className="block w-full text-sm text-neutral-700 file:mr-3 file:rounded-lg file:border-0 file:bg-neutral-100 file:px-4 file:py-2 file:font-medium hover:file:bg-neutral-200"
+                />
+                <label
+                  htmlFor="catalogue-csv-text"
+                  className="block text-sm font-medium text-neutral-900"
+                >
+                  Or paste/edit CSV text
+                </label>
+                <textarea
+                  id="catalogue-csv-text"
+                  rows={8}
+                  value={csvText}
+                  onChange={(e) => {
+                    setCsvText(e.target.value);
+                    setCsvReady(false);
+                    setCsvResult(null);
+                    setCsvError(null);
+                  }}
+                  className="w-full rounded-lg border border-neutral-300 p-3 font-mono text-xs"
+                  spellCheck={false}
+                />
+                <p className="text-xs text-neutral-500">
+                  Matching semester and subject URL identifiers update existing
+                  subjects; new combinations are added.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => runCsvImport(true)}
+                  disabled={csvLoading}
+                  className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+                >
+                  {csvLoading ? 'Checking...' : '1. Check CSV'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runCsvImport(false)}
+                  disabled={!csvReady || csvLoading}
+                  className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  2. Import checked rows
+                </button>
+                {csvReady && (
+                  <span className="text-sm text-emerald-700" role="status">
+                    CSV is valid. No changes have been made yet.
+                  </span>
+                )}
+              </div>
+
+              {csvError && (
+                <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+                  {csvError}
+                </p>
+              )}
+              {csvResult && (
+                <div className="space-y-3 rounded-lg bg-neutral-50 p-4" role="status">
+                  <p className="text-sm font-medium text-neutral-900">
+                    {csvResult.dryRun
+                      ? `${csvResult.validCount ?? 0} rows checked. No data has been changed.`
+                      : `${csvResult.insertedCount ?? 0} subjects added or updated.`}
+                  </p>
+                  {!!csvResult.errors?.length && (
+                    <ul className="list-inside list-disc space-y-1 text-sm text-red-700">
+                      {csvResult.errors.map((error, index) => (
+                        <li key={`${error.lineNumber}-${index}`}>
+                          Row {error.lineNumber}: {error.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {!!csvResult.preview?.length && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[36rem] text-left text-xs">
+                        <thead className="text-neutral-500">
+                          <tr>
+                            <th className="py-2 pr-3">Subject</th>
+                            <th className="py-2 pr-3">Programme</th>
+                            <th className="py-2 pr-3">Scheme</th>
+                            <th className="py-2 pr-3">Semester</th>
+                            <th className="py-2">Institute</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {csvResult.preview.map((row) => (
+                            <tr key={row.lineNumber} className="border-t border-neutral-200">
+                              <td className="py-2 pr-3">{row.data.subject_code}: {row.data.subject_name}</td>
+                              <td className="py-2 pr-3">{row.data.programme_slug}</td>
+                              <td className="py-2 pr-3">{row.data.scheme_code}</td>
+                              <td className="py-2 pr-3">{row.data.semester_number}</td>
+                              <td className="py-2">{row.data.institute_slug || 'University-wide'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
 
       {/* 2. Role Management */}
-      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+      {activePanel === 'access' && (
+      <section
+        role="tabpanel"
+        className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8"
+      >
         <h2 className="text-lg font-semibold text-neutral-900">
           {isSuperAdmin
             ? 'Manage CRs, moderators, and administrators'
@@ -1065,9 +1511,10 @@ export function AdminConsole({
           })}
         </div>
       </section>
+      )}
 
-      {isSuperAdmin && (
-        <>
+      {isSuperAdmin && activePanel === 'settings' && (
+        <div role="tabpanel" className="space-y-6">
       {/* 3. CR Auto-Publish Toggle */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
@@ -1114,47 +1561,11 @@ export function AdminConsole({
         </form>
       </section>
 
-      {/* 4. CSV Bulk Import */}
-      <section className="rounded-xl border border-neutral-200 bg-white p-5">
-        <h2 className="text-lg font-semibold text-neutral-900">
-          CSV Bulk Catalogue Import
-        </h2>
-        <p className="mt-1 text-xs text-neutral-600">
-          Run Dry-Run Validation first before committing subject offerings.
-        </p>
-        <textarea
-          rows={6}
-          value={csvText}
-          onChange={(e) => setCsvText(e.target.value)}
-          className="mt-3 w-full rounded-lg border border-neutral-300 p-3 font-mono text-xs"
-        />
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={() => runCsvImport(true)}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
-          >
-            Dry-Run Validate
-          </button>
-          <button
-            type="button"
-            onClick={() => runCsvImport(false)}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-          >
-            Commit Import
-          </button>
-        </div>
-        {csvReport && (
-          <pre className="mt-3 max-h-60 overflow-auto rounded-lg bg-neutral-900 p-3 text-xs text-neutral-100">
-            {csvReport}
-          </pre>
-        )}
-      </section>
-        </>
+      </div>
       )}
 
       {/* 5. Recent Audit Logs */}
-      {isSuperAdmin && (
+      {isSuperAdmin && activePanel === 'settings' && (
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
           Recent Audit Logs ({auditLogs.length})

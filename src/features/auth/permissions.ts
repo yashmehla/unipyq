@@ -33,7 +33,37 @@ export function hasAdminRole(
   roles: UserRoleRow[],
   now: Date = new Date()
 ): boolean {
-  return roles.some((r) => r.role === 'admin' && isRoleActive(r, now));
+  return roles.some(
+    (r) =>
+      r.role === 'admin' &&
+      r.institute_id === null &&
+      r.university_id === null &&
+      r.programme_id === null &&
+      r.semester_number === null &&
+      isRoleActive(r, now)
+  );
+}
+
+export function getActiveInstituteAdminScopes(
+  roles: UserRoleRow[],
+  now: Date = new Date()
+): UserRoleRow[] {
+  return roles.filter(
+    (r) =>
+      r.role === 'admin' &&
+      r.institute_id !== null &&
+      isRoleActive(r, now)
+  );
+}
+
+export function hasAdminConsoleRole(
+  roles: UserRoleRow[],
+  now: Date = new Date()
+): boolean {
+  return (
+    hasAdminRole(roles, now) ||
+    getActiveInstituteAdminScopes(roles, now).length > 0
+  );
 }
 
 export function hasModeratorOrAdminRole(
@@ -43,6 +73,24 @@ export function hasModeratorOrAdminRole(
   return roles.some(
     (r) =>
       (r.role === 'moderator' || r.role === 'admin') && isRoleActive(r, now)
+  );
+}
+
+export function canModerateInstitute(
+  roles: UserRoleRow[],
+  instituteId: string | null,
+  now: Date = new Date()
+): boolean {
+  return roles.some(
+    (r) =>
+      isRoleActive(r, now) &&
+      (r.role === 'moderator' ||
+        (r.role === 'admin' &&
+          (r.institute_id === null
+            ? r.university_id === null &&
+              r.programme_id === null &&
+              r.semester_number === null
+            : r.institute_id === instituteId)))
   );
 }
 
@@ -58,7 +106,13 @@ export function canUploadToScope(
   target: UploadScopeTarget,
   now: Date = new Date()
 ): boolean {
-  if (hasModeratorOrAdminRole(roles, now)) {
+  if (
+    hasModeratorRole(roles, now) ||
+    hasAdminRole(roles, now) ||
+    getActiveInstituteAdminScopes(roles, now).some(
+      (r) => r.institute_id === target.instituteId
+    )
+  ) {
     return true;
   }
 
@@ -73,4 +127,8 @@ export function canUploadToScope(
 
     return instituteMatches && programmeMatches && semesterMatches;
   });
+}
+
+function hasModeratorRole(roles: UserRoleRow[], now: Date): boolean {
+  return roles.some((r) => r.role === 'moderator' && isRoleActive(r, now));
 }

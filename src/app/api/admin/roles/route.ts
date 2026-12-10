@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { hasAdminRole } from '@/features/auth/permissions';
+import {
+  getActiveInstituteAdminScopes,
+  hasAdminConsoleRole,
+  hasAdminRole,
+  isRoleActive,
+} from '@/features/auth/permissions';
 import type { UserRoleRow } from '@/types/database';
 
 const assignRoleSchema = z.object({
@@ -27,12 +32,22 @@ export async function POST(request: Request) {
 
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { data: roles } = await supabase
+  const { data: roles, error: roleLookupError } = await supabase
     .from('user_roles')
     .select('*')
     .eq('user_id', user.id);
 
-  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+  if (roleLookupError) {
+    return NextResponse.json({ error: 'Could not verify permissions' }, { status: 500 });
+  }
+
+  const callerRoles = (roles as UserRoleRow[] | null) ?? [];
+  const isSuperAdmin = hasAdminRole(callerRoles);
+  const instituteIds = getActiveInstituteAdminScopes(callerRoles)
+    .map((role) => role.institute_id)
+    .filter((id): id is string => Boolean(id));
+
+  if (!hasAdminConsoleRole(callerRoles)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -53,31 +68,113 @@ export async function POST(request: Request) {
 
   const d = parsed.data;
   const admin = createAdminClient();
+  const isAdminAppointment = d.role === 'admin';
+  if (
+    (!isSuperAdmin &&
+      (d.role !== 'cr' ||
+        !d.institute_id ||
+        !instituteIds.includes(d.institute_id))) ||
+    (isAdminAppointment && !isSuperAdmin)
+  ) {
+    return NextResponse.json(
+      { error: 'You may only assign CR roles within your institute scope' },
+      { status: 403 }
+    );
+  }
+
+  if (
+    d.role !== 'cr' &&
+    (d.institute_id || d.university_id || d.programme_id || d.semester_number)
+  ) {
+    if (
+      !(
+        d.role === 'admin' &&
+        d.institute_id &&
+        isSuperAdmin &&
+        !d.programme_id &&
+        !d.semester_number
+      )
+    ) {
+      return NextResponse.json(
+        { error: 'Only CR and institute-admin roles may have an institute scope' },
+        { status: 400 }
+      );
+    }
+  }
+
+  let universityId = d.university_id ?? null;
+  if (d.institute_id) {
+    const { data: institute, error: instituteError } = await admin
+      .from('institutes')
+      .select('university_id')
+      .eq('id', d.institute_id)
+      .maybeSingle();
+    if (instituteError || !institute) {
+      return NextResponse.json({ error: 'Institute not found' }, { status: 400 });
+    }
+    if (universityId && universityId !== institute.university_id) {
+      return NextResponse.json(
+        { error: 'Institute does not belong to the selected university' },
+        { status: 400 }
+      );
+    }
+    universityId = institute.university_id;
+  }
+
+  if (d.programme_id) {
+    const { data: programme, error: programmeError } = await admin
+      .from('programmes')
+      .select('university_id')
+      .eq('id', d.programme_id)
+      .maybeSingle();
+    if (
+      programmeError ||
+      !programme ||
+      (universityId && programme.university_id !== universityId)
+    ) {
+      return NextResponse.json(
+        { error: 'Programme does not match the selected institute' },
+        { status: 400 }
+      );
+    }
+  }
+
   const { error } = await admin.from('user_roles').insert({
     user_id: d.user_id,
     role: d.role,
-    university_id: d.university_id ?? null,
+    university_id: universityId,
     institute_id: d.institute_id ?? null,
     programme_id: d.programme_id ?? null,
-    semester_number: d.semester_number ?? null,
+    semester_number: d.role === 'cr' ? d.semester_number ?? null : null,
     valid_until: d.valid_until || null,
     assigned_by: user.id,
   });
 
   if (error) {
     return NextResponse.json(
-      { error: 'Failed to assign role' },
+      { error: `Failed to assign role: ${error.message}` },
       { status: 500 }
     );
   }
 
-  await admin.from('audit_logs').insert({
+  const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: 'role_assigned',
     entity_type: 'user_role',
     entity_id: d.user_id,
-    metadata: { role: d.role, semester_number: d.semester_number ?? null },
+    metadata: {
+      role: d.role,
+      institute_id: d.institute_id ?? null,
+      semester_number: d.role === 'cr' ? d.semester_number ?? null : null,
+    },
   });
+
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Role was assigned but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ ok: true });
 }
@@ -90,12 +187,22 @@ export async function PATCH(request: Request) {
 
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { data: roles } = await supabase
+  const { data: roles, error: roleLookupError } = await supabase
     .from('user_roles')
     .select('*')
     .eq('user_id', user.id);
 
-  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+  if (roleLookupError) {
+    return NextResponse.json({ error: 'Could not verify permissions' }, { status: 500 });
+  }
+
+  const callerRoles = (roles as UserRoleRow[] | null) ?? [];
+  const isSuperAdmin = hasAdminRole(callerRoles);
+  const instituteIds = getActiveInstituteAdminScopes(callerRoles)
+    .map((role) => role.institute_id)
+    .filter((id): id is string => Boolean(id));
+
+  if (!hasAdminConsoleRole(callerRoles)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -112,17 +219,84 @@ export async function PATCH(request: Request) {
   }
 
   const admin = createAdminClient();
-  await admin
+  const { data: targetRole, error: targetLookupError } = await admin
+    .from('user_roles')
+    .select('*')
+    .eq('id', parsed.data.role_id)
+    .maybeSingle();
+
+  if (targetLookupError) {
+    return NextResponse.json({ error: 'Could not load role assignment' }, { status: 500 });
+  }
+  if (!targetRole) {
+    return NextResponse.json({ error: 'Role assignment not found' }, { status: 404 });
+  }
+
+  if (
+    !isSuperAdmin &&
+    (targetRole.role !== 'cr' ||
+      !targetRole.institute_id ||
+      !instituteIds.includes(targetRole.institute_id))
+  ) {
+    return NextResponse.json(
+      { error: 'You may only revoke CR roles within your institute scope' },
+      { status: 403 }
+    );
+  }
+
+  if (
+    isSuperAdmin &&
+    targetRole.role === 'admin' &&
+    !targetRole.institute_id &&
+    !targetRole.university_id &&
+    !targetRole.programme_id &&
+    !targetRole.semester_number
+  ) {
+    const { data: superAdminRows, error: superAdminLookupError } = await admin
+      .from('user_roles')
+      .select('*')
+      .eq('role', 'admin')
+      .eq('is_active', true)
+      .is('institute_id', null)
+      .is('university_id', null)
+      .is('programme_id', null)
+      .is('semester_number', null);
+
+    if (superAdminLookupError) {
+      return NextResponse.json({ error: 'Could not verify Superadmin assignments' }, { status: 500 });
+    }
+    const activeSuperAdmins = ((superAdminRows as UserRoleRow[] | null) ?? [])
+      .filter((role) => isRoleActive(role));
+    if (activeSuperAdmins.length <= 1) {
+      return NextResponse.json(
+        { error: 'Cannot revoke the last active Superadmin' },
+        { status: 409 }
+      );
+    }
+  }
+
+  const { error: revokeError } = await admin
     .from('user_roles')
     .update({ is_active: false, valid_until: new Date().toISOString() })
     .eq('id', parsed.data.role_id);
 
-  await admin.from('audit_logs').insert({
+  if (revokeError) {
+    return NextResponse.json({ error: 'Failed to revoke role assignment' }, { status: 500 });
+  }
+
+  const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: 'role_revoked',
     entity_type: 'user_role',
     entity_id: parsed.data.role_id,
   });
+
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Role was revoked but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ ok: true });
 }

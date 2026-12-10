@@ -3,14 +3,14 @@ import Image from 'next/image';
 import { BookOpen, Search, Shield, Upload, User } from 'lucide-react';
 import { getAuthSession } from '@/features/auth/server';
 import {
+  hasAdminConsoleRole,
   getActiveCrScopes,
-  hasAdminRole,
   hasModeratorOrAdminRole,
 } from '@/features/auth/permissions';
 
 export async function SiteHeader() {
   const { user, roles } = await getAuthSession();
-  const isAdmin = hasAdminRole(roles);
+  const isAdmin = hasAdminConsoleRole(roles);
   const isMod = hasModeratorOrAdminRole(roles);
   const isCr = getActiveCrScopes(roles).length > 0;
 

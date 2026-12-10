@@ -13,7 +13,11 @@ export default async function ModerationPage() {
   await requireModeratorOrAdmin();
   const admin = createAdminClient();
 
-  const [{ data: pending }, { data: reports }] = await Promise.all([
+  const [
+    { data: pending, error: pendingError },
+    { data: reports, error: reportsError },
+    { data: recentlyApproved, error: approvedError },
+  ] = await Promise.all([
     admin
       .from('resources')
       .select('*')
@@ -24,7 +28,20 @@ export default async function ModerationPage() {
       .select('*')
       .eq('status', 'open')
       .order('created_at', { ascending: true }),
+    admin
+      .from('resources')
+      .select('*')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false })
+      .limit(20),
   ]);
+  const queueError = [
+    pendingError ? `Pending submissions: ${pendingError.message}` : null,
+    reportsError ? `Open reports: ${reportsError.message}` : null,
+    approvedError ? `Recently approved submissions: ${approvedError.message}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const sortedPending = ((pending as Resource[] | null) ?? []).sort((a, b) => {
     const pA = TYPE_PRIORITY[a.resource_type] ?? 99;
@@ -45,6 +62,8 @@ export default async function ModerationPage() {
         <ModerationQueue
           pendingResources={sortedPending}
           openReports={reports ?? []}
+          recentlyApproved={(recentlyApproved as Resource[] | null) ?? []}
+          queueError={queueError || null}
         />
       </div>
     </main>

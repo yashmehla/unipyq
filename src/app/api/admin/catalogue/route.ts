@@ -59,23 +59,61 @@ const cataloguePayloadSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export async function POST(request: Request) {
+const catalogueUpdateSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('institute'),
+    id: z.string().uuid(),
+    name: z.string().trim().min(2).max(200),
+    short_name: z.string().trim().min(1).max(32),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    city: z.string().trim().max(80).nullable(),
+    is_active: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('subject_offering'),
+    id: z.string().uuid(),
+    subject_code: z.string().trim().min(2).max(40),
+    subject_name: z.string().trim().min(2).max(160),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    is_active: z.boolean(),
+  }),
+]);
+
+async function authorizeAdmin() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) {
+    return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  }
 
   const admin = createAdminClient();
-  const { data: roles } = await admin
+  const { data: roles, error } = await admin
     .from('user_roles')
     .select('*')
     .eq('user_id', user.id);
 
-  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (error) {
+    return {
+      response: NextResponse.json(
+        { error: 'Could not verify admin permissions' },
+        { status: 500 }
+      ),
+    };
   }
+  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+    return { response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) };
+  }
+
+  return { admin, user };
+}
+
+export async function POST(request: Request) {
+  const auth = await authorizeAdmin();
+  if ('response' in auth) return auth.response;
+  const { admin, user } = auth;
 
   let body: unknown;
   try {
@@ -198,4 +236,119 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ ok: true, id: createdId });
+}
+
+export async function PATCH(request: Request) {
+  const auth = await authorizeAdmin();
+  if ('response' in auth) return auth.response;
+  const { admin, user } = auth;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const parsed = catalogueUpdateSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Validation failed', issues: parsed.error.flatten() },
+      { status: 400 }
+    );
+  }
+
+  const { kind, id, ...values } = parsed.data;
+  const table = kind === 'institute' ? 'institutes' : 'subject_offerings';
+
+  let canonicalSubjectId: string | null = null;
+  let updateCanonicalSubject = false;
+  if (kind === 'subject_offering') {
+    const { data: offering, error: offeringLookupError } = await admin
+      .from('subject_offerings')
+      .select('canonical_subject_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (offeringLookupError) {
+      return NextResponse.json(
+        { error: 'Could not load the subject offering' },
+        { status: 500 }
+      );
+    }
+    if (!offering) {
+      return NextResponse.json({ error: 'Catalogue item not found' }, { status: 404 });
+    }
+
+    canonicalSubjectId = offering.canonical_subject_id;
+    if (canonicalSubjectId) {
+      const { count, error: countError } = await admin
+        .from('subject_offerings')
+        .select('id', { count: 'exact', head: true })
+        .eq('canonical_subject_id', canonicalSubjectId);
+
+      if (countError) {
+        return NextResponse.json(
+          { error: 'Could not verify the subject equivalence' },
+          { status: 500 }
+        );
+      }
+      updateCanonicalSubject = count === 1;
+    }
+  }
+
+  const { data: updated, error } = await admin
+    .from(table)
+    .update(values)
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+  if (!updated) {
+    return NextResponse.json({ error: 'Catalogue item not found' }, { status: 404 });
+  }
+
+  if (
+    parsed.data.kind === 'subject_offering' &&
+    updateCanonicalSubject &&
+    canonicalSubjectId
+  ) {
+    const { error: canonicalUpdateError } = await admin
+      .from('subjects')
+      .update({
+        canonical_code: parsed.data.subject_code,
+        name: parsed.data.subject_name,
+      })
+      .eq('id', canonicalSubjectId);
+
+    if (canonicalUpdateError) {
+      return NextResponse.json(
+        {
+          error:
+            'The offering was updated, but its canonical subject could not be synchronized',
+        },
+        { status: 500 }
+      );
+    }
+  }
+
+  const { error: auditError } = await admin.from('audit_logs').insert({
+    actor_user_id: user.id,
+    action: `catalogue_update_${kind}`,
+    entity_type: kind,
+    entity_id: id,
+    metadata: values,
+  });
+
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Catalogue item was updated but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, id });
 }

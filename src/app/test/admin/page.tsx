@@ -6,6 +6,7 @@ import type {
   Programme,
   Scheme,
   Semester,
+  SubjectOffering,
   University,
   UserRoleRow,
 } from '@/types/database';
@@ -24,6 +25,7 @@ export default async function AdminPage() {
     { data: programmes },
     { data: schemes },
     { data: semesters },
+    { data: subjectOfferings },
   ] = await Promise.all([
     admin
       .from('platform_settings')
@@ -47,6 +49,13 @@ export default async function AdminPage() {
     admin.from('programmes').select('*').order('name'),
     admin.from('schemes').select('*').order('code', { ascending: false }),
     admin.from('semesters').select('*').order('number'),
+    admin
+      .from('subject_offerings')
+      .select(
+        '*, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
+      )
+      .order('subject_code')
+      .limit(1000),
   ]);
 
   const autoPublish = (setting?.value as
@@ -77,6 +86,16 @@ export default async function AdminPage() {
           programmes={(programmes as Programme[] | null) ?? []}
           schemes={(schemes as Scheme[] | null) ?? []}
           semesters={(semesters as Semester[] | null) ?? []}
+          subjectOfferings={
+            (subjectOfferings as
+              | (SubjectOffering & {
+                  institute: Pick<Institute, 'short_name'> | null;
+                  programme: Pick<Programme, 'short_name'> | null;
+                  scheme: Pick<Scheme, 'code'> | null;
+                  semester: Pick<Semester, 'label' | 'number'> | null;
+                })[]
+              | null) ?? []
+          }
         />
       </div>
     </main>

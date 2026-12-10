@@ -44,6 +44,7 @@ export class S3CompatibleStorageProvider implements StorageProvider {
 
   async createPresignedUpload(params: {
     key: string;
+    fileName?: string;
     contentType: string;
     contentLength: number;
   }) {
@@ -74,6 +75,7 @@ export class S3CompatibleStorageProvider implements StorageProvider {
     key: string;
     isPublicApproved: boolean;
     expiresInSeconds?: number;
+    resourceId?: string;
   }): Promise<string> {
     if (params.isPublicApproved && this.publicBaseUrl) {
       return `${this.publicBaseUrl}/${params.key}`;

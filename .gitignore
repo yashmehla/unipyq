@@ -19,6 +19,8 @@ next-env.d.ts
 
 # Local Storage, Uploads, Exports & Backups
 uploads/
+!src/app/api/uploads/
+!src/app/api/uploads/**
 tmp/
 temp/
 backups/

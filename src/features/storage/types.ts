@@ -12,6 +12,7 @@ export interface StorageProvider {
   readonly name: StorageProviderName;
   createPresignedUpload(params: {
     key: string;
+    fileName?: string;
     contentType: string;
     contentLength: number;
   }): Promise<PresignedUploadResult>;
@@ -19,6 +20,7 @@ export interface StorageProvider {
     key: string;
     isPublicApproved: boolean;
     expiresInSeconds?: number;
+    resourceId?: string;
   }): Promise<string>;
   getFirstBytes(params: {
     key: string;

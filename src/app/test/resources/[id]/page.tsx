@@ -93,25 +93,29 @@ export default async function ResourceDetailPage({ params }: Props) {
     }
   }
 
-  const drivePreviewUrl = resource.google_drive_file_id
+  const isManagedDriveFile =
+    resource.storage_provider === 'google_drive' && Boolean(resource.storage_key);
+  const drivePreviewUrl = resource.google_drive_file_id && !isManagedDriveFile
     ? getGoogleDrivePreviewUrl(resource.google_drive_file_id)
     : null;
-  const driveViewUrl = resource.google_drive_file_id
+  const driveViewUrl = resource.google_drive_file_id && !isManagedDriveFile
     ? getGoogleDriveViewUrl(resource.google_drive_file_id)
     : null;
 
   let fileReadUrl: string | null = null;
   if (
+    resource.status === 'approved' &&
     resource.resource_type !== 'video_link' &&
     !drivePreviewUrl &&
     resource.storage_key
   ) {
     try {
-      const storage = getStorageProvider();
+      const storage = getStorageProvider(resource.storage_provider ?? undefined);
       fileReadUrl = await storage.getReadUrl({
         key: resource.storage_key,
-        isPublicApproved: resource.status === 'approved',
+        isPublicApproved: true,
         expiresInSeconds: 300,
+        resourceId: resource.id,
       });
     } catch {
       fileReadUrl = null;
@@ -173,7 +177,11 @@ export default async function ResourceDetailPage({ params }: Props) {
         ) : (
           fileReadUrl && (
             <a
-              href={fileReadUrl}
+              href={
+                resource.storage_provider === 'google_drive'
+                  ? `${fileReadUrl}?download=1`
+                  : fileReadUrl
+              }
               target="_blank"
               rel="noopener noreferrer"
               download

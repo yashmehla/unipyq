@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const serverEnvSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
-  STORAGE_PROVIDER: z.enum(['r2', 'b2', 'supabase']).default('r2'),
+  STORAGE_PROVIDER: z.enum(['r2', 'b2', 'supabase', 'google_drive']).default('r2'),
   R2_ACCOUNT_ID: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),

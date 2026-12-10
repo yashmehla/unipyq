@@ -9,6 +9,7 @@ export class SupabaseStorageProvider implements StorageProvider {
 
   async createPresignedUpload(params: {
     key: string;
+    fileName?: string;
     contentType: string;
     contentLength: number;
   }) {
@@ -38,6 +39,7 @@ export class SupabaseStorageProvider implements StorageProvider {
     key: string;
     isPublicApproved: boolean;
     expiresInSeconds?: number;
+    resourceId?: string;
   }): Promise<string> {
     const supabase = createAdminClient();
     if (params.isPublicApproved) {

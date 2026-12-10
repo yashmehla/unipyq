@@ -105,7 +105,7 @@ export async function POST(request: Request) {
 
   if (resource.resource_type !== 'video_link' && updatedKey) {
     try {
-      const storage = getStorageProvider();
+      const storage = getStorageProvider(resource.storage_provider ?? undefined);
       if (action === 'approve' && updatedKey.startsWith('pending/')) {
         const publicKey = updatedKey.replace(/^pending\//, 'approved/');
         await storage.promoteToPublic(updatedKey, publicKey);

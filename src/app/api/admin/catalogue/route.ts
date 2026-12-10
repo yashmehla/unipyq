@@ -80,6 +80,16 @@ const catalogueUpdateSchema = z.discriminatedUnion('kind', [
     subject_name: z.string().trim().min(2).max(160),
     slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
     is_active: z.boolean(),
+    scheme_id: z.string().uuid(),
+    semester_id: z.string().uuid(),
+  }),
+  z.object({
+    kind: z.literal('scheme'),
+    id: z.string().uuid(),
+    name: z.string().trim().min(2).max(120),
+    code: z.string().trim().min(1).max(32),
+    effective_from_year: z.number().int().min(1990).max(2100).nullable(),
+    is_active: z.boolean(),
   }),
 ]);
 
@@ -341,9 +351,17 @@ export async function PATCH(request: Request) {
   }
 
   const { kind, id, ...values } = parsed.data;
-  const table = kind === 'institute' ? 'institutes' : 'subject_offerings';
+  const table =
+    kind === 'institute'
+      ? 'institutes'
+      : kind === 'scheme'
+        ? 'schemes'
+        : 'subject_offerings';
   if (kind === 'institute' && !isSuperAdmin && !instituteIds.includes(id)) {
     return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
+  }
+  if (kind === 'scheme' && !isSuperAdmin) {
+    return NextResponse.json({ error: 'Only Superadmins may edit schemes' }, { status: 403 });
   }
 
   let canonicalSubjectId: string | null = null;
@@ -351,7 +369,7 @@ export async function PATCH(request: Request) {
   if (kind === 'subject_offering') {
     const { data: offering, error: offeringLookupError } = await admin
       .from('subject_offerings')
-      .select('canonical_subject_id, institute_id')
+      .select('canonical_subject_id, institute_id, university_id, programme_id')
       .eq('id', id)
       .maybeSingle();
 
@@ -369,6 +387,41 @@ export async function PATCH(request: Request) {
       (!offering.institute_id || !instituteIds.includes(offering.institute_id))
     ) {
       return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
+    }
+
+    const [
+      { data: scheme, error: schemeError },
+      { data: semester, error: semesterError },
+    ] = await Promise.all([
+      admin
+        .from('schemes')
+        .select('university_id')
+        .eq('id', parsed.data.scheme_id)
+        .maybeSingle(),
+      admin
+        .from('semesters')
+        .select('programme_id, scheme_id')
+        .eq('id', parsed.data.semester_id)
+        .maybeSingle(),
+    ]);
+
+    if (schemeError || semesterError) {
+      return NextResponse.json(
+        { error: 'Could not verify the selected scheme and semester' },
+        { status: 500 }
+      );
+    }
+    if (
+      !scheme ||
+      !semester ||
+      scheme.university_id !== offering.university_id ||
+      semester.programme_id !== offering.programme_id ||
+      semester.scheme_id !== parsed.data.scheme_id
+    ) {
+      return NextResponse.json(
+        { error: 'Selected scheme and semester must match this subject’s university and programme' },
+        { status: 400 }
+      );
     }
 
     canonicalSubjectId = offering.canonical_subject_id;

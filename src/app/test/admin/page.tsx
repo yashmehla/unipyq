@@ -181,16 +181,28 @@ export default async function AdminPage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <h1 className="text-2xl font-semibold text-neutral-900">
-        {isSuperAdmin ? 'Superadmin Console' : 'Institute Admin Console'}
-      </h1>
-      <p className="mt-1 text-sm text-neutral-600">
-        {isSuperAdmin
-          ? 'Manage site-wide administration, institute access, users, and catalogue.'
-          : `Manage CR assignments, subjects, and moderation for ${instituteRows
-              .map((institute) => institute.short_name)
-              .join(', ')}.`}
-      </p>
+      <header className="mb-8 rounded-2xl bg-neutral-950 px-6 py-7 text-white sm:px-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+          {isSuperAdmin ? 'Site-wide administration' : 'Institute administration'}
+        </p>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Admin workspace
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-neutral-300">
+              {isSuperAdmin
+                ? 'Set up institutions, maintain the academic catalogue, and manage platform access.'
+                : `Manage catalogue and CR assignments for ${instituteRows
+                    .map((institute) => institute.short_name)
+                    .join(', ')}.`}
+            </p>
+          </div>
+          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-100">
+            {isSuperAdmin ? 'Superadmin' : 'Institute admin'}
+          </span>
+        </div>
+      </header>
 
       <div className="mt-6">
         <AdminConsole

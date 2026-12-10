@@ -153,7 +153,10 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
   if (lines.length === 0) {
     return {
       validRows: [],
-      errors: [{ lineNumber: 1, message: 'The CSV is empty. Download the selected subjects or paste subject rows.' }],
+      errors: [{
+        lineNumber: 1,
+        message: 'The CSV is empty. Download the blank add template or paste subject_code,subject_name rows.',
+      }],
       errorCount: 1,
     };
   }
@@ -173,7 +176,7 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
         validRows: [],
         errors: [{
           lineNumber: lines[0]?.lineNumber ?? 1,
-          message: 'Could not find a subject-code column. Use “current_subject_code,subject_code,subject_name” or the downloaded CSV.',
+          message: 'Could not find a subject-code column. For additions, use “subject_code,subject_name”; for updates, use the downloaded update file.',
         }],
         errorCount: 1,
       };
@@ -183,7 +186,7 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
         validRows: [],
         errors: [{
           lineNumber: lines[0]?.lineNumber ?? 1,
-          message: 'Could not find a subject-name column. Use “current_subject_code,subject_code,subject_name” or the downloaded CSV.',
+          message: 'Could not find a subject-name column. For additions, use “subject_code,subject_name”; for updates, use the downloaded update file.',
         }],
         errorCount: 1,
       };
@@ -193,7 +196,7 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
       validRows: [],
       errors: [{
         lineNumber: lines[0]?.lineNumber ?? 1,
-        message: 'CSV headers were not recognized. Download the selected subjects as CSV, or use rows with current code, new code, and name.',
+        message: 'CSV headers were not recognized. Use subject_code,subject_name for additions or download the existing-subject update file.',
       }],
       errorCount: 1,
     };
@@ -242,7 +245,10 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
         ? 'add'
         : actionValue === 'edit'
           ? 'update'
-          : actionValue || 'update';
+          : actionValue ||
+            (rawOfferingId.trim() || rawCurrentCode.trim() || rawSubjectSlug.trim()
+              ? 'update'
+              : 'add');
     const isAdd = action === 'add';
     const currentCode = isAdd
       ? ''
@@ -297,7 +303,7 @@ export function parseAndValidateSubjectUpdateCsv(csvText: string): CsvParseResul
       validRows: [],
       errors: [{
         lineNumber: lines[0]?.lineNumber ?? 1,
-        message: 'The CSV has headers but no subject rows. Download the selected subjects to get an editable file.',
+        message: 'The CSV has headers but no subject rows. Add subject rows under the header or paste subject_code,subject_name rows.',
       }],
       errorCount: 1,
     };

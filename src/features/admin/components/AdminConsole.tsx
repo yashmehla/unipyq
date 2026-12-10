@@ -2,7 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { UserRoleRow } from '@/types/database';
+import type {
+  Institute,
+  Programme,
+  Scheme,
+  Semester,
+  University,
+  UserRoleRow,
+} from '@/types/database';
 
 interface AuditLogRow {
   id: string;
@@ -12,16 +19,33 @@ interface AuditLogRow {
   created_at: string;
 }
 
+interface AdminUserSummary {
+  id: string;
+  email: string;
+}
+
 interface AdminConsoleProps {
   autoPublishSetting: { enabled: boolean; threshold: number };
   activeRoles: UserRoleRow[];
   auditLogs: AuditLogRow[];
+  users: AdminUserSummary[];
+  universities: University[];
+  institutes: Institute[];
+  programmes: Programme[];
+  schemes: Scheme[];
+  semesters: Semester[];
 }
 
 export function AdminConsole({
   autoPublishSetting,
   activeRoles,
   auditLogs,
+  users,
+  universities,
+  institutes,
+  programmes,
+  schemes,
+  semesters,
 }: AdminConsoleProps) {
   const router = useRouter();
 
@@ -31,10 +55,28 @@ export function AdminConsole({
   const [settingMsg, setSettingMsg] = useState<string | null>(null);
 
   // Role assignment state
-  const [targetUserId, setTargetUserId] = useState('');
+  const [targetUserId, setTargetUserId] = useState(users[0]?.id ?? '');
   const [roleType, setRoleType] = useState<'cr' | 'moderator' | 'admin'>('cr');
+  const [roleInstituteId, setRoleInstituteId] = useState(institutes[0]?.id ?? '');
+  const [roleProgrammeId, setRoleProgrammeId] = useState(programmes[0]?.id ?? '');
   const [semesterNumber, setSemesterNumber] = useState('3');
   const [roleMsg, setRoleMsg] = useState<string | null>(null);
+
+  // Catalogue creation state
+  const [catKind, setCatKind] = useState<
+    'university' | 'institute' | 'programme' | 'scheme' | 'semester' | 'subject_offering'
+  >('institute');
+  const [catUnivId, setCatUnivId] = useState(universities[0]?.id ?? '');
+  const [catInstId, setCatInstId] = useState(institutes[0]?.id ?? '');
+  const [catProgId, setCatProgId] = useState(programmes[0]?.id ?? '');
+  const [catSchemeId, setCatSchemeId] = useState(schemes[0]?.id ?? '');
+  const [catSemId, setCatSemId] = useState(semesters[0]?.id ?? '');
+  const [catName, setCatName] = useState('');
+  const [catShort, setCatShort] = useState('');
+  const [catSlug, setCatSlug] = useState('');
+  const [catCity, setCatCity] = useState('');
+  const [catSemNum, setCatSemNum] = useState('3');
+  const [catMsg, setCatMsg] = useState<string | null>(null);
 
   // CSV import state
   const [csvText, setCsvText] = useState(
@@ -63,13 +105,14 @@ export function AdminConsole({
       body: JSON.stringify({
         user_id: targetUserId,
         role: roleType,
+        institute_id: roleType === 'cr' && roleInstituteId ? roleInstituteId : null,
+        programme_id: roleType === 'cr' && roleProgrammeId ? roleProgrammeId : null,
         semester_number: roleType === 'cr' ? Number(semesterNumber) : null,
       }),
     });
     const json = (await res.json()) as { error?: string };
     setRoleMsg(res.ok ? 'Role assigned.' : json.error ?? 'Failed.');
     if (res.ok) {
-      setTargetUserId('');
       router.refresh();
     }
   }
@@ -81,6 +124,84 @@ export function AdminConsole({
       body: JSON.stringify({ role_id: roleId }),
     });
     router.refresh();
+  }
+
+  async function createCatalogueItem(e: React.FormEvent) {
+    e.preventDefault();
+    setCatMsg(null);
+
+    let payload: Record<string, unknown>;
+    if (catKind === 'university') {
+      payload = {
+        kind: 'university',
+        name: catName,
+        short_name: catShort,
+        slug: catSlug,
+        city: catCity,
+      };
+    } else if (catKind === 'institute') {
+      payload = {
+        kind: 'institute',
+        university_id: catUnivId,
+        name: catName,
+        short_name: catShort,
+        slug: catSlug,
+        city: catCity,
+      };
+    } else if (catKind === 'programme') {
+      payload = {
+        kind: 'programme',
+        university_id: catUnivId,
+        name: catName,
+        short_name: catShort,
+        slug: catSlug,
+        duration_semesters: Number(catSemNum) || 8,
+      };
+    } else if (catKind === 'scheme') {
+      payload = {
+        kind: 'scheme',
+        university_id: catUnivId,
+        name: catName,
+        code: catShort,
+      };
+    } else if (catKind === 'semester') {
+      payload = {
+        kind: 'semester',
+        programme_id: catProgId,
+        scheme_id: catSchemeId,
+        number: Number(catSemNum),
+        label: catName || `Semester ${catSemNum}`,
+      };
+    } else {
+      payload = {
+        kind: 'subject_offering',
+        university_id: catUnivId,
+        institute_id: catInstId || null,
+        programme_id: catProgId,
+        scheme_id: catSchemeId,
+        semester_id: catSemId,
+        subject_code: catShort,
+        subject_name: catName,
+        slug: catSlug,
+      };
+    }
+
+    const res = await fetch('/api/admin/catalogue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setCatMsg(json.error ?? 'Failed to create item.');
+    } else {
+      setCatMsg(`Created ${catKind} successfully.`);
+      setCatName('');
+      setCatShort('');
+      setCatSlug('');
+      setCatCity('');
+      router.refresh();
+    }
   }
 
   async function runCsvImport(dryRun: boolean) {
@@ -97,7 +218,312 @@ export function AdminConsole({
 
   return (
     <div className="space-y-8">
-      {/* 1. CR Auto-Publish Toggle */}
+      {/* 1. Manage Catalogue */}
+      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-neutral-900">
+          Add Catalogue Entry
+        </h2>
+        <p className="mt-1 text-xs text-neutral-600">
+          Create universities, institutes, programmes, schemes, semesters, or
+          subject offerings.
+        </p>
+
+        <form onSubmit={createCatalogueItem} className="mt-4 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select
+              value={catKind}
+              onChange={(e) =>
+                setCatKind(
+                  e.target.value as
+                    | 'university'
+                    | 'institute'
+                    | 'programme'
+                    | 'scheme'
+                    | 'semester'
+                    | 'subject_offering'
+                )
+              }
+              className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="university">University</option>
+              <option value="institute">Institute / College</option>
+              <option value="programme">Programme / Course</option>
+              <option value="scheme">Scheme</option>
+              <option value="semester">Semester</option>
+              <option value="subject_offering">Subject Offering</option>
+            </select>
+
+            {catKind !== 'university' && catKind !== 'semester' && (
+              <select
+                value={catUnivId}
+                onChange={(e) => setCatUnivId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {universities.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.short_name}: {u.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {catKind === 'subject_offering' && (
+              <select
+                value={catInstId}
+                onChange={(e) => setCatInstId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">University-wide (all institutes)</option>
+                {institutes.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.short_name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {(catKind === 'semester' || catKind === 'subject_offering') && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={catProgId}
+                onChange={(e) => setCatProgId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {programmes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.short_name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={catSchemeId}
+                onChange={(e) => setCatSchemeId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {schemes.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.code})
+                  </option>
+                ))}
+              </select>
+              {catKind === 'subject_offering' && (
+                <select
+                  value={catSemId}
+                  onChange={(e) => setCatSemId(e.target.value)}
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {semesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-4">
+            <input
+              type="text"
+              required={catKind !== 'semester'}
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder={
+                catKind === 'semester'
+                  ? 'Label (e.g. Semester 4)'
+                  : catKind === 'subject_offering'
+                    ? 'Subject Name'
+                    : 'Full Name'
+              }
+              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            />
+            {catKind !== 'semester' && (
+              <input
+                type="text"
+                required
+                value={catShort}
+                onChange={(e) => setCatShort(e.target.value)}
+                placeholder={
+                  catKind === 'subject_offering'
+                    ? 'Code (e.g. PCC-CS305)'
+                    : catKind === 'scheme'
+                      ? 'Code (e.g. 2022)'
+                      : 'Short Name (e.g. JMIT)'
+                }
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            )}
+            {(catKind === 'university' ||
+              catKind === 'institute' ||
+              catKind === 'programme' ||
+              catKind === 'subject_offering') && (
+              <input
+                type="text"
+                required
+                value={catSlug}
+                onChange={(e) => setCatSlug(e.target.value)}
+                placeholder="slug (e.g. jmit-radaur)"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            )}
+            {(catKind === 'university' || catKind === 'institute') && (
+              <input
+                type="text"
+                value={catCity}
+                onChange={(e) => setCatCity(e.target.value)}
+                placeholder="City (optional)"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            )}
+            {(catKind === 'programme' || catKind === 'semester') && (
+              <input
+                type="number"
+                min={1}
+                max={16}
+                value={catSemNum}
+                onChange={(e) => setCatSemNum(e.target.value)}
+                placeholder={
+                  catKind === 'programme' ? 'Total semesters' : 'Semester #'
+                }
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+            >
+              Create {catKind.replace('_', ' ')}
+            </button>
+            {catMsg && <span className="text-xs text-emerald-700">{catMsg}</span>}
+          </div>
+        </form>
+      </section>
+
+      {/* 2. Role Management */}
+      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-neutral-900">
+          Assign / Revoke CR, Moderator &amp; Admin Roles
+        </h2>
+        <form onSubmit={assignRole} className="mt-4 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {users.length > 0 ? (
+              <select
+                value={targetUserId}
+                onChange={(e) => setTargetUserId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm sm:col-span-2"
+              >
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.email} ({u.id.slice(0, 8)}...)
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                required
+                value={targetUserId}
+                onChange={(e) => setTargetUserId(e.target.value)}
+                placeholder="User UUID"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm sm:col-span-2"
+              />
+            )}
+
+            <select
+              value={roleType}
+              onChange={(e) =>
+                setRoleType(e.target.value as 'cr' | 'moderator' | 'admin')
+              }
+              className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="cr">CR</option>
+              <option value="moderator">Moderator</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+
+          {roleType === 'cr' && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={roleInstituteId}
+                onChange={(e) => setRoleInstituteId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">All institutes</option>
+                {institutes.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.short_name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={roleProgrammeId}
+                onChange={(e) => setRoleProgrammeId(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">All programmes</option>
+                {programmes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.short_name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min={1}
+                max={16}
+                value={semesterNumber}
+                onChange={(e) => setSemesterNumber(e.target.value)}
+                placeholder="Semester #"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+            >
+              Assign Role
+            </button>
+            {roleMsg && (
+              <span className="text-xs text-emerald-700">{roleMsg}</span>
+            )}
+          </div>
+        </form>
+
+        <div className="mt-4 space-y-2">
+          {activeRoles.map((r) => {
+            const matchedUser = users.find((u) => u.id === r.user_id);
+            return (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs"
+              >
+                <span>
+                  <strong>{r.role.toUpperCase()}</strong> &middot;{' '}
+                  {matchedUser?.email ?? r.user_id}
+                  {r.semester_number ? ` · Sem ${r.semester_number}` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => revokeRole(r.id)}
+                  className="text-red-600 hover:underline"
+                >
+                  Revoke
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. CR Auto-Publish Toggle */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
           CR PYQ Auto-Publish Setting
@@ -143,81 +569,7 @@ export function AdminConsole({
         </form>
       </section>
 
-      {/* 2. Role Management */}
-      <section className="rounded-xl border border-neutral-200 bg-white p-5">
-        <h2 className="text-lg font-semibold text-neutral-900">
-          Assign / Revoke CR &amp; Moderator Roles
-        </h2>
-        <form
-          onSubmit={assignRole}
-          className="mt-4 grid gap-3 sm:grid-cols-4"
-        >
-          <input
-            type="text"
-            required
-            value={targetUserId}
-            onChange={(e) => setTargetUserId(e.target.value)}
-            placeholder="User UUID"
-            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm sm:col-span-2"
-          />
-          <select
-            value={roleType}
-            onChange={(e) =>
-              setRoleType(e.target.value as 'cr' | 'moderator' | 'admin')
-            }
-            className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-          >
-            <option value="cr">CR</option>
-            <option value="moderator">Moderator</option>
-            <option value="admin">Admin</option>
-          </select>
-          <div className="flex gap-2">
-            {roleType === 'cr' && (
-              <input
-                type="number"
-                min={1}
-                max={16}
-                value={semesterNumber}
-                onChange={(e) => setSemesterNumber(e.target.value)}
-                placeholder="Sem"
-                className="w-20 rounded-lg border border-neutral-300 px-2 py-2 text-sm"
-              />
-            )}
-            <button
-              type="submit"
-              className="flex-1 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-            >
-              Assign
-            </button>
-          </div>
-        </form>
-        {roleMsg && (
-          <p className="mt-2 text-xs text-emerald-700">{roleMsg}</p>
-        )}
-
-        <div className="mt-4 space-y-2">
-          {activeRoles.map((r) => (
-            <div
-              key={r.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs"
-            >
-              <span>
-                <strong>{r.role.toUpperCase()}</strong> &middot; {r.user_id}
-                {r.semester_number ? ` · Sem ${r.semester_number}` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={() => revokeRole(r.id)}
-                className="text-red-600 hover:underline"
-              >
-                Revoke
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. CSV Bulk Import */}
+      {/* 4. CSV Bulk Import */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
           CSV Bulk Catalogue Import
@@ -254,7 +606,7 @@ export function AdminConsole({
         )}
       </section>
 
-      {/* 4. Recent Audit Logs */}
+      {/* 5. Recent Audit Logs */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
           Recent Audit Logs ({auditLogs.length})

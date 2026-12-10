@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { Profile, UserRoleRow } from '@/types/database';
 import {
   hasAdminRole,
@@ -24,9 +25,13 @@ export async function getAuthSession() {
     return { user: null, profile: null, roles: [] as UserRoleRow[] };
   }
 
+  const roleClient = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : supabase;
+
   const [{ data: profile }, { data: roles }] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
-    supabase.from('user_roles').select('*').eq('user_id', user.id),
+    roleClient.from('user_roles').select('*').eq('user_id', user.id),
   ]);
 
   return {

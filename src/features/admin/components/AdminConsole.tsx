@@ -29,13 +29,15 @@ interface CsvImportResult {
   dryRun?: boolean;
   validCount?: number;
   updatedCount?: number;
+  errorCount?: number;
   errors?: { lineNumber: number; message: string }[];
   preview?: {
     lineNumber: number;
     data: {
-      current_subject_code: string;
+      current_subject_code?: string;
       subject_code: string;
       subject_name: string;
+      subject_slug?: string;
     };
   }[];
   error?: string;
@@ -1509,7 +1511,7 @@ export function AdminConsole({
                   spellCheck={false}
                 />
                 <p className="text-xs text-neutral-500">
-                  Only subjects in the selected university, institute, programme, scheme, and semester can be changed.
+                  The downloaded CSV includes its headers. Headerless rows in current code, new code, name order are accepted, as are older files with subject_code and subject_name columns. Other columns are ignored; an old subject_slug can identify a row when no current code is included. Subject names must be 160 characters or fewer.
                 </p>
               </div>
 
@@ -1546,17 +1548,26 @@ export function AdminConsole({
                 <div className="space-y-3 rounded-lg bg-neutral-50 p-4" role="status">
                   <p className="text-sm font-medium text-neutral-900">
                     {csvResult.dryRun
-                      ? `${csvResult.validCount ?? 0} rows checked. No data has been changed.`
+                      ? csvResult.errors?.length
+                        ? 'Please fix the listed CSV issues and check again. No changes were made.'
+                        : `${csvResult.validCount ?? 0} subject edits are ready. No changes have been made yet.`
                       : `${csvResult.updatedCount ?? 0} subjects updated.`}
                   </p>
                   {!!csvResult.errors?.length && (
-                    <ul className="list-inside list-disc space-y-1 text-sm text-red-700">
-                      {csvResult.errors.map((error, index) => (
-                        <li key={`${error.lineNumber}-${index}`}>
-                          Row {error.lineNumber}: {error.message}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="space-y-2">
+                      <ul className="list-inside list-disc space-y-1 text-sm text-red-700">
+                        {csvResult.errors.map((error, index) => (
+                          <li key={`${error.lineNumber}-${index}`}>
+                            Row {error.lineNumber}: {error.message}
+                          </li>
+                        ))}
+                      </ul>
+                      {(csvResult.errorCount ?? csvResult.errors.length) > csvResult.errors.length && (
+                        <p className="text-xs text-neutral-600">
+                          Showing the first {csvResult.errors.length} of {csvResult.errorCount} issues.
+                        </p>
+                      )}
+                    </div>
                   )}
                   {!!csvResult.preview?.length && (
                     <div className="overflow-x-auto">
@@ -1571,7 +1582,9 @@ export function AdminConsole({
                         <tbody>
                           {csvResult.preview.map((row) => (
                             <tr key={row.lineNumber} className="border-t border-neutral-200">
-                              <td className="py-2 pr-3">{row.data.current_subject_code}</td>
+                              <td className="py-2 pr-3">
+                                {row.data.current_subject_code || row.data.subject_slug || '—'}
+                              </td>
                               <td className="py-2 pr-3">{row.data.subject_code}</td>
                               <td className="py-2">{row.data.subject_name}</td>
                             </tr>

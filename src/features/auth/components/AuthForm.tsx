@@ -224,11 +224,6 @@ export function AuthForm({ mode }: AuthFormProps) {
         )}
       </p>
 
-      <p className="mt-3 text-center text-xs text-neutral-400">
-        <Link href="/test/admin-login" className="hover:text-neutral-700 hover:underline">
-          Superuser Admin Sign-In
-        </Link>
-      </p>
     </div>
   );
 }

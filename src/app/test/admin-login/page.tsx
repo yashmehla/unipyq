@@ -46,11 +46,10 @@ export default function AdminLoginPage() {
         </div>
 
         <h1 className="mt-4 text-xl font-semibold text-neutral-900">
-          Superuser Admin Sign-In
+          Superuser Sign-In
         </h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Enter the server-configured <code className="text-xs">ADMINPASS</code>{' '}
-          secret to sign in as the platform superuser.
+          Sign in to manage the UniPYQ platform.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -59,7 +58,7 @@ export default function AdminLoginPage() {
               htmlFor="admin-password"
               className="block text-sm font-medium text-neutral-700"
             >
-              Admin Password
+              Password
             </label>
             <input
               id="admin-password"
@@ -68,7 +67,7 @@ export default function AdminLoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter ADMINPASS"
+              placeholder="Enter password"
               className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
             />
           </div>
@@ -85,7 +84,7 @@ export default function AdminLoginPage() {
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-60"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            Sign in as Superuser
+            Sign in
           </button>
         </form>
 

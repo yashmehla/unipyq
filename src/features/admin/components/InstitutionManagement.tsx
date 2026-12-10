@@ -226,41 +226,6 @@ export function InstitutionManagement({
         </p>
       )}
 
-      {task === 'home' && isSuperAdmin && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setTask('add-university')}
-            className="group rounded-2xl border border-neutral-200 bg-white p-6 text-left transition hover:border-emerald-500 hover:shadow-md"
-          >
-            <Building2 className="h-7 w-7 text-emerald-700" />
-            <h3 className="mt-4 text-lg font-semibold text-neutral-900">Add a university</h3>
-            <p className="mt-1 text-sm text-neutral-600">
-              Create a university record with a name, short name, public URL, and location.
-            </p>
-            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
-              Start university setup <span aria-hidden="true">→</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTask('add-institute')}
-            disabled={!universities.length}
-            className="group rounded-2xl border border-neutral-200 bg-white p-6 text-left transition hover:border-emerald-500 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <GraduationCap className="h-7 w-7 text-emerald-700" />
-            <h3 className="mt-4 text-lg font-semibold text-neutral-900">Add a college / institute</h3>
-            <p className="mt-1 text-sm text-neutral-600">
-              Choose its university, then add the college details and location.
-            </p>
-            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
-              {universities.length ? 'Start college setup' : 'Add a university first'}
-              {universities.length > 0 && <span aria-hidden="true">→</span>}
-            </span>
-          </button>
-        </div>
-      )}
-
       {task === 'home' && !isSuperAdmin && (
         <button
           type="button"

@@ -147,15 +147,54 @@ export async function POST(request: Request) {
     });
   }
 
-  const resolvedRows: {
-    lineNumber: number;
-    offeringId: string;
-    canonicalSubjectId: string | null;
-    data: (typeof csvResult.validRows)[number]['data'];
-  }[] = [];
+  type CsvRow = (typeof csvResult.validRows)[number];
+  const resolvedRows: (
+    | { action: 'add'; lineNumber: number; data: CsvRow['data'] }
+    | {
+        action: 'update';
+        lineNumber: number;
+        offeringId: string;
+        canonicalSubjectId: string | null;
+        data: CsvRow['data'];
+      }
+  )[] = [];
   const resolveErrors: { lineNumber: number; message: string }[] = [];
 
   for (const row of csvResult.validRows) {
+    if (row.data.action === 'add') {
+      const normalizedCode = row.data.subject_code.replace(/[^a-z0-9]/gi, '').toUpperCase();
+      let existingQuery = admin
+        .from('subject_offerings')
+        .select('id')
+        .eq('university_id', context.university_id)
+        .eq('programme_id', context.programme_id)
+        .eq('scheme_id', context.scheme_id)
+        .eq('semester_id', context.semester_id)
+        .eq('normalized_code', normalizedCode);
+      existingQuery = context.institute_id
+        ? existingQuery.eq('institute_id', context.institute_id)
+        : existingQuery.is('institute_id', null);
+      const { data: existing, error: existingError } = await existingQuery.limit(1);
+      if (existingError) {
+        resolveErrors.push({
+          lineNumber: row.lineNumber,
+          message: 'Could not check whether this subject already exists',
+        });
+      } else if (existing?.length) {
+        resolveErrors.push({
+          lineNumber: row.lineNumber,
+          message: 'This subject code already exists here. Use action=update to edit it.',
+        });
+      } else {
+        resolvedRows.push({
+          action: 'add',
+          lineNumber: row.lineNumber,
+          data: row.data,
+        });
+      }
+      continue;
+    }
+
     let offeringQuery = admin
       .from('subject_offerings')
       .select('id, canonical_subject_id')
@@ -163,9 +202,11 @@ export async function POST(request: Request) {
       .eq('programme_id', context.programme_id)
       .eq('scheme_id', context.scheme_id)
       .eq('semester_id', context.semester_id);
-    offeringQuery = row.data.current_subject_code
-      ? offeringQuery.eq('subject_code', row.data.current_subject_code)
-      : offeringQuery.eq('slug', row.data.subject_slug ?? '');
+    offeringQuery = row.data.subject_offering_id
+      ? offeringQuery.eq('id', row.data.subject_offering_id)
+      : row.data.current_subject_code
+        ? offeringQuery.eq('subject_code', row.data.current_subject_code)
+        : offeringQuery.eq('slug', row.data.subject_slug ?? '');
     offeringQuery = context.institute_id
       ? offeringQuery.eq('institute_id', context.institute_id)
       : offeringQuery.is('institute_id', null);
@@ -199,6 +240,7 @@ export async function POST(request: Request) {
     const offering = offerings[0];
     if (offering) {
       resolvedRows.push({
+        action: 'update',
         lineNumber: row.lineNumber,
         offeringId: offering.id,
         canonicalSubjectId: offering.canonical_subject_id,
@@ -221,7 +263,71 @@ export async function POST(request: Request) {
   }
 
   let updatedCount = 0;
+  let createdCount = 0;
   for (const row of resolvedRows) {
+    if (row.action === 'add') {
+      const baseSlug =
+        row.data.subject_code
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'subject';
+      const scopedBaseSlug = context.institute_id
+        ? `${baseSlug}-${context.institute_id.slice(0, 8)}`
+        : baseSlug;
+      let slug: string | null = null;
+
+      for (let suffix = 1; suffix <= 100; suffix++) {
+        const candidate = suffix === 1 ? scopedBaseSlug : `${scopedBaseSlug}-${suffix}`;
+        const { data: existingSlug, error: slugLookupError } = await admin
+          .from('subject_offerings')
+          .select('id')
+          .eq('semester_id', context.semester_id)
+          .eq('slug', candidate)
+          .maybeSingle();
+        if (slugLookupError) {
+          resolveErrors.push({
+            lineNumber: row.lineNumber,
+            message: 'Could not prepare a unique subject URL',
+          });
+          break;
+        }
+        if (!existingSlug) {
+          slug = candidate;
+          break;
+        }
+      }
+
+      if (!slug) {
+        if (!resolveErrors.some((error) => error.lineNumber === row.lineNumber)) {
+          resolveErrors.push({
+            lineNumber: row.lineNumber,
+            message: 'Could not generate a unique subject URL for this row',
+          });
+        }
+        continue;
+      }
+
+      const { error: insertError } = await admin.from('subject_offerings').insert({
+        university_id: context.university_id,
+        institute_id: context.institute_id,
+        programme_id: context.programme_id,
+        scheme_id: context.scheme_id,
+        semester_id: context.semester_id,
+        subject_code: row.data.subject_code,
+        subject_name: row.data.subject_name,
+        slug,
+      });
+      if (insertError) {
+        resolveErrors.push({
+          lineNumber: row.lineNumber,
+          message: 'Could not add this subject. Check for an existing subject with the same code.',
+        });
+      } else {
+        createdCount++;
+      }
+      continue;
+    }
+
     let updateOfferingQuery = admin
       .from('subject_offerings')
       .update({
@@ -231,7 +337,9 @@ export async function POST(request: Request) {
       .eq('id', row.offeringId);
     updateOfferingQuery = row.data.current_subject_code
       ? updateOfferingQuery.eq('subject_code', row.data.current_subject_code)
-      : updateOfferingQuery.eq('slug', row.data.subject_slug ?? '');
+      : row.data.subject_slug
+        ? updateOfferingQuery.eq('slug', row.data.subject_slug)
+        : updateOfferingQuery;
     const { data: updatedOffering, error: offeringUpdateError } = await updateOfferingQuery
       .select('id')
       .maybeSingle();
@@ -295,7 +403,7 @@ export async function POST(request: Request) {
 
   const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
-    action: 'bulk_subjects_updated',
+    action: 'bulk_subjects_changed',
     entity_type: 'subject_offering',
     metadata: {
       university_id: context.university_id,
@@ -303,19 +411,23 @@ export async function POST(request: Request) {
       programme_id: context.programme_id,
       scheme_id: context.scheme_id,
       semester_id: context.semester_id,
+      createdCount,
       updatedCount,
       errorCount: resolveErrors.length,
     },
   });
   if (auditError) {
     return NextResponse.json(
-      { error: `Updated ${updatedCount} subjects, but the audit log could not be recorded` },
+      {
+        error: `Added ${createdCount} and updated ${updatedCount} subjects, but the audit log could not be recorded`,
+      },
       { status: 500 }
     );
   }
 
   return NextResponse.json({
     dryRun: false,
+    createdCount,
     updatedCount,
     errors: resolveErrors.slice(0, 10),
     errorCount: resolveErrors.length,

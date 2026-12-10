@@ -24,6 +24,40 @@ async function listAllUsers(admin: ReturnType<typeof createAdminClient>) {
   throw new Error('User list exceeded the supported administrative page limit');
 }
 
+async function listAllSubjectOfferings(
+  admin: ReturnType<typeof createAdminClient>,
+  isSuperAdmin: boolean,
+  managedInstituteIds: string[]
+) {
+  const subjectOfferings: (SubjectOffering & {
+    institute: Pick<Institute, 'short_name'> | null;
+    programme: Pick<Programme, 'short_name'> | null;
+    scheme: Pick<Scheme, 'code'> | null;
+    semester: Pick<Semester, 'label' | 'number'> | null;
+  })[] = [];
+  const perPage = 1000;
+
+  for (let offset = 0; offset < 100_000; offset += perPage) {
+    let query = admin
+      .from('subject_offerings')
+      .select(
+        '*, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
+      )
+      .order('subject_code')
+      .order('id')
+      .range(offset, offset + perPage - 1);
+    if (!isSuperAdmin) query = query.in('institute_id', managedInstituteIds);
+
+    const { data, error } = await query;
+    if (error) throw new Error(`Could not load subject offerings: ${error.message}`);
+    const page = (data as typeof subjectOfferings | null) ?? [];
+    subjectOfferings.push(...page);
+    if (page.length < perPage) return subjectOfferings;
+  }
+
+  throw new Error('Subject offering list exceeded the supported administrative page limit');
+}
+
 export default async function AdminPage() {
   const { isSuperAdmin, instituteAdminScopes } = await requireAdminConsole();
   const admin = createAdminClient();
@@ -47,13 +81,6 @@ export default async function AdminPage() {
     .from('schemes')
     .select('*')
     .order('code', { ascending: false });
-  let subjectOfferingsQuery = admin
-    .from('subject_offerings')
-    .select(
-      '*, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
-    )
-    .order('subject_code')
-    .limit(1000);
   let rolesQuery = admin
     .from('user_roles')
     .select('*')
@@ -65,10 +92,6 @@ export default async function AdminPage() {
     universitiesQuery = universitiesQuery.in('id', universityIds);
     programmesQuery = programmesQuery.in('university_id', universityIds);
     schemesQuery = schemesQuery.in('university_id', universityIds);
-    subjectOfferingsQuery = subjectOfferingsQuery.in(
-      'institute_id',
-      managedInstituteIds
-    );
     rolesQuery = rolesQuery
       .eq('role', 'cr')
       .in('institute_id', managedInstituteIds);
@@ -96,7 +119,7 @@ export default async function AdminPage() {
     { data: universitiesData, error: universitiesQueryError },
     { data: programmesData, error: programmesError },
     { data: schemesData, error: schemesError },
-    { data: subjectOfferings, error: subjectsError },
+    subjectOfferings,
     { data: profiles, error: profilesError },
     authUsers,
   ] = await Promise.all([
@@ -106,7 +129,7 @@ export default async function AdminPage() {
     universitiesQuery,
     programmesQuery,
     schemesQuery,
-    subjectOfferingsQuery,
+    listAllSubjectOfferings(admin, isSuperAdmin, managedInstituteIds),
     isSuperAdmin
       ? Promise.resolve({ data: [], error: null })
       : admin
@@ -123,7 +146,6 @@ export default async function AdminPage() {
     universitiesQueryError,
     programmesError,
     schemesError,
-    subjectsError,
     profilesError,
   ].find(Boolean);
   if (queryError) throw new Error(`Could not load admin data: ${queryError.message}`);
@@ -182,16 +204,7 @@ export default async function AdminPage() {
           programmes={programmes}
           schemes={(schemesData as Scheme[] | null) ?? []}
           semesters={semestersData}
-          subjectOfferings={
-            (subjectOfferings as
-              | (SubjectOffering & {
-                  institute: Pick<Institute, 'short_name'> | null;
-                  programme: Pick<Programme, 'short_name'> | null;
-                  scheme: Pick<Scheme, 'code'> | null;
-                  semester: Pick<Semester, 'label' | 'number'> | null;
-                })[]
-              | null) ?? []
-          }
+          subjectOfferings={subjectOfferings}
         />
       </div>
     </main>

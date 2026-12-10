@@ -28,12 +28,15 @@ interface AdminUserSummary {
 interface CsvImportResult {
   dryRun?: boolean;
   validCount?: number;
+  createdCount?: number;
   updatedCount?: number;
   errorCount?: number;
   errors?: { lineNumber: number; message: string }[];
   preview?: {
     lineNumber: number;
     data: {
+      action: 'add' | 'update';
+      subject_offering_id?: string;
       current_subject_code?: string;
       subject_code: string;
       subject_name: string;
@@ -48,8 +51,7 @@ type CatalogueDeleteKind =
   | 'institute'
   | 'programme'
   | 'scheme'
-  | 'semester'
-  | 'subject_offering';
+  | 'semester';
 
 interface AdminConsoleProps {
   isSuperAdmin: boolean;
@@ -144,6 +146,18 @@ export function AdminConsole({
   const selectedSubject = subjectOfferings.find(
     (item) => item.id === editSubjectId
   );
+  const [subjectInstituteFilter, setSubjectInstituteFilter] = useState(
+    selectedSubject
+      ? selectedSubject.institute_id
+        ? 'all'
+        : 'university-wide'
+      : 'all'
+  );
+  const visibleSubjectOfferings = subjectOfferings.filter((item) => {
+    if (subjectInstituteFilter === 'all') return item.institute_id !== null;
+    if (subjectInstituteFilter === 'university-wide') return item.institute_id === null;
+    return item.institute_id === subjectInstituteFilter;
+  });
   const [subjectCode, setSubjectCode] = useState(
     selectedSubject?.subject_code ?? ''
   );
@@ -180,7 +194,7 @@ export function AdminConsole({
   );
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [savingCatalogue, setSavingCatalogue] = useState(false);
-  const [deleteKind, setDeleteKind] = useState<CatalogueDeleteKind>('subject_offering');
+  const [deleteKind, setDeleteKind] = useState<CatalogueDeleteKind>('institute');
   const [deleteRecordId, setDeleteRecordId] = useState(subjectOfferings[0]?.id ?? '');
   const [deletingCatalogue, setDeletingCatalogue] = useState(false);
 
@@ -269,10 +283,7 @@ export function AdminConsole({
     if (kind === 'semester') {
       return semesters.map((item) => ({ id: item.id, label: item.label }));
     }
-    return subjectOfferings.map((item) => ({
-      id: item.id,
-      label: `${item.subject_code}: ${item.subject_name} · ${item.programme?.short_name ?? 'Program'} · ${item.semester?.label ?? 'Semester'} · ${item.institute?.short_name ?? 'University-wide'}`,
-    }));
+    return [];
   }
   const deleteCandidates = getDeleteCandidates(deleteKind);
   const [csvText, setCsvText] = useState('');
@@ -525,8 +536,10 @@ export function AdminConsole({
   function downloadSubjectsCsv() {
     const escapeCsv = (value: string) => `"${value.replace(/"/g, '""')}"`;
     const rows = [
-      ['current_subject_code', 'subject_code', 'subject_name'],
+      ['action', 'subject_offering_id', 'current_subject_code', 'subject_code', 'subject_name'],
       ...bulkOfferings.map((item) => [
+        'update',
+        item.id,
         item.subject_code,
         item.subject_code,
         item.subject_name,
@@ -568,6 +581,38 @@ export function AdminConsole({
       router.refresh();
     } catch {
       setEditMsg('Network error while deleting the catalogue record.');
+    } finally {
+      setDeletingCatalogue(false);
+    }
+  }
+
+  async function deleteSubjectOffering(id: string) {
+    const subject = subjectOfferings.find((item) => item.id === id);
+    if (
+      !subject ||
+      !window.confirm(`Delete "${subject.subject_code}: ${subject.subject_name}"?`)
+    ) {
+      return;
+    }
+
+    setEditMsg(null);
+    setDeletingCatalogue(true);
+    try {
+      const res = await fetch('/api/admin/catalogue', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'subject_offering', id }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setEditMsg(json.error ?? 'Could not delete the subject.');
+        return;
+      }
+      setEditMsg('Subject deleted.');
+      setEditSubjectId('');
+      router.refresh();
+    } catch {
+      setEditMsg('Network error while deleting the subject.');
     } finally {
       setDeletingCatalogue(false);
     }
@@ -1100,14 +1145,43 @@ export function AdminConsole({
             className="space-y-3"
           >
             <h3 className="font-medium text-neutral-900">Subject offering</h3>
+            <label className="block space-y-1 text-xs font-medium text-neutral-700">
+              <span>Institute filter</span>
+              <select
+                value={subjectInstituteFilter}
+                onChange={(event) => {
+                  const filter = event.target.value;
+                  const options = subjectOfferings.filter((item) => {
+                    if (filter === 'all') return item.institute_id !== null;
+                    if (filter === 'university-wide') return item.institute_id === null;
+                    return item.institute_id === filter;
+                  });
+                  setSubjectInstituteFilter(filter);
+                  chooseSubject(options[0]?.id ?? '');
+                }}
+                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="all">All institutes ({subjectOfferings.filter((item) => item.institute_id !== null).length})</option>
+                {institutes.map((institute) => (
+                  <option key={institute.id} value={institute.id}>
+                    {institute.short_name}: {institute.name}
+                  </option>
+                ))}
+                {isSuperAdmin && (
+                  <option value="university-wide">
+                    University-wide ({subjectOfferings.filter((item) => item.institute_id === null).length})
+                  </option>
+                )}
+              </select>
+            </label>
             <select
               value={editSubjectId}
               onChange={(e) => chooseSubject(e.target.value)}
               required
-              disabled={subjectOfferings.length === 0}
+              disabled={visibleSubjectOfferings.length === 0}
               className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
             >
-              {subjectOfferings.map((item) => (
+              {visibleSubjectOfferings.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.subject_code}: {item.subject_name} -{' '}
                   {item.programme?.short_name ?? 'Program'}
@@ -1193,13 +1267,23 @@ export function AdminConsole({
               />
               Subject is active and visible
             </label>
-            <button
-              type="submit"
-              disabled={!editSubjectId || savingCatalogue}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {savingCatalogue ? 'Saving...' : 'Save subject'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={!editSubjectId || savingCatalogue || deletingCatalogue}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {savingCatalogue ? 'Saving...' : 'Save subject'}
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteSubjectOffering(editSubjectId)}
+                disabled={!editSubjectId || savingCatalogue || deletingCatalogue}
+                className="rounded-lg border border-red-300 px-4 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                {deletingCatalogue ? 'Deleting...' : 'Delete this subject'}
+              </button>
+            </div>
           </form>
           )}
 
@@ -1281,6 +1365,7 @@ export function AdminConsole({
             </form>
           )}
 
+          {isSuperAdmin && (
           <section className="space-y-3 border-t border-neutral-200 pt-5">
             <div>
               <h3 className="font-medium text-neutral-900">Delete an unused record</h3>
@@ -1304,7 +1389,6 @@ export function AdminConsole({
                 {isSuperAdmin && <option value="programme">Programme</option>}
                 {isSuperAdmin && <option value="scheme">Scheme</option>}
                 {isSuperAdmin && <option value="semester">Semester</option>}
-                <option value="subject_offering">Subject</option>
               </select>
               <select
                 value={deleteRecordId}
@@ -1329,6 +1413,7 @@ export function AdminConsole({
               </button>
             </div>
           </section>
+          )}
           </div>
         </div>
       </section>
@@ -1341,9 +1426,9 @@ export function AdminConsole({
                     Bulk subject edits
                   </h2>
                   <p className="mt-1 max-w-3xl text-sm text-neutral-600">
-                    Choose the catalogue location first, then download its current subjects.
-                    Edit the new code or name in the CSV; the current code identifies each
-                    subject to update.
+                    Download the current subjects for this catalogue selection, edit only the rows you want,
+                    or append new rows. Subjects not included in the CSV are left alone; CSV imports
+                    never delete or replace the catalogue.
                   </p>
                 </div>
               </div>
@@ -1471,8 +1556,10 @@ export function AdminConsole({
                   Download these subjects as CSV
                 </button>
                 <p className="w-full text-xs text-neutral-600">
-                  Keep <code>current_subject_code</code> unchanged to identify the existing subject.
-                  Edit <code>subject_code</code> and/or <code>subject_name</code> as needed.
+                  Existing rows are marked <code>update</code>; keep their prefilled record ID unchanged.
+                  To add a subject, append a row with <code>action=add</code>, leave the ID and current
+                  code blank, and fill in the new code and name. The subject URL slug is generated automatically.
+                  Example: <code>add,,,CS-401,Operating Systems</code>. Rows not in the file stay unchanged.
                 </p>
               </div>
 
@@ -1550,8 +1637,8 @@ export function AdminConsole({
                     {csvResult.dryRun
                       ? csvResult.errors?.length
                         ? 'Please fix the listed CSV issues and check again. No changes were made.'
-                        : `${csvResult.validCount ?? 0} subject edits are ready. No changes have been made yet.`
-                      : `${csvResult.updatedCount ?? 0} subjects updated.`}
+                        : `${csvResult.validCount ?? 0} CSV rows are ready. No changes have been made yet.`
+                      : `${csvResult.createdCount ?? 0} subjects added and ${csvResult.updatedCount ?? 0} updated.`}
                   </p>
                   {!!csvResult.errors?.length && (
                     <div className="space-y-2">
@@ -1574,7 +1661,8 @@ export function AdminConsole({
                       <table className="w-full min-w-[28rem] text-left text-xs">
                         <thead className="text-neutral-500">
                           <tr>
-                            <th className="py-2 pr-3">Current code</th>
+                            <th className="py-2 pr-3">Action</th>
+                            <th className="py-2 pr-3">Current subject</th>
                             <th className="py-2 pr-3">New code</th>
                             <th className="py-2">New name</th>
                           </tr>
@@ -1582,8 +1670,11 @@ export function AdminConsole({
                         <tbody>
                           {csvResult.preview.map((row) => (
                             <tr key={row.lineNumber} className="border-t border-neutral-200">
+                              <td className="py-2 pr-3">{row.data.action}</td>
                               <td className="py-2 pr-3">
-                                {row.data.current_subject_code || row.data.subject_slug || '—'}
+                                {row.data.action === 'add'
+                                  ? 'New subject'
+                                  : row.data.current_subject_code || row.data.subject_slug || 'Record ID'}
                               </td>
                               <td className="py-2 pr-3">{row.data.subject_code}</td>
                               <td className="py-2">{row.data.subject_name}</td>

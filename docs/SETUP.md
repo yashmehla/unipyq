@@ -115,8 +115,12 @@ See `docs/STORAGE_SWAP.md` for `STORAGE_PROVIDER=b2` variables.
 ## 5. Setting Up Cloudflare Turnstile
 
 1. In Cloudflare Dashboard → **Turnstile → Add Widget**.
-2. Add hostnames `localhost` and `unipyq.vercel.app`.
+2. Add `localhost` for local development and every production hostname users
+   visit (for example, `unipyq.vercel.app` and your custom domain).
 3. Copy **Site Key** → `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and **Secret Key** → `TURNSTILE_SECRET_KEY` (server-only).
+   Set both values in the same deployment environment. The site key renders the
+   widget in upload and report forms; the matching secret key verifies its
+   single-use token on the server.
 
 ---
 

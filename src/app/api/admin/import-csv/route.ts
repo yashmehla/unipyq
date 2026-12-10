@@ -142,6 +142,7 @@ export async function POST(request: Request) {
       dryRun: true,
       validCount: csvResult.validRows.length,
       errors: csvResult.errors,
+      errorCount: csvResult.errorCount,
       preview: csvResult.validRows.slice(0, 10),
     });
   }
@@ -161,8 +162,10 @@ export async function POST(request: Request) {
       .eq('university_id', context.university_id)
       .eq('programme_id', context.programme_id)
       .eq('scheme_id', context.scheme_id)
-      .eq('semester_id', context.semester_id)
-      .eq('subject_code', row.data.current_subject_code);
+      .eq('semester_id', context.semester_id);
+    offeringQuery = row.data.current_subject_code
+      ? offeringQuery.eq('subject_code', row.data.current_subject_code)
+      : offeringQuery.eq('slug', row.data.subject_slug ?? '');
     offeringQuery = context.institute_id
       ? offeringQuery.eq('institute_id', context.institute_id)
       : offeringQuery.is('institute_id', null);
@@ -178,14 +181,18 @@ export async function POST(request: Request) {
     if (!offerings?.length) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: `Subject code not found in the selected context: ${row.data.current_subject_code}`,
+        message: row.data.current_subject_code
+          ? `Subject code not found in the selected context: ${row.data.current_subject_code}`
+          : `Subject slug not found in the selected context: ${row.data.subject_slug}`,
       });
       continue;
     }
     if (offerings.length > 1) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: `Subject code is ambiguous in the selected context: ${row.data.current_subject_code}`,
+        message: row.data.current_subject_code
+          ? `Subject code is ambiguous in the selected context: ${row.data.current_subject_code}`
+          : `Subject slug is ambiguous in the selected context: ${row.data.subject_slug}`,
       });
       continue;
     }
@@ -204,7 +211,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       dryRun: true,
       validCount: resolvedRows.length,
-      errors: resolveErrors,
+      errors: resolveErrors.slice(0, 10),
+      errorCount: resolveErrors.length,
       preview: resolvedRows.slice(0, 10).map(({ lineNumber, data }) => ({
         lineNumber,
         data,
@@ -214,14 +222,17 @@ export async function POST(request: Request) {
 
   let updatedCount = 0;
   for (const row of resolvedRows) {
-    const { data: updatedOffering, error: offeringUpdateError } = await admin
+    let updateOfferingQuery = admin
       .from('subject_offerings')
       .update({
         subject_code: row.data.subject_code,
         subject_name: row.data.subject_name,
       })
-      .eq('id', row.offeringId)
-      .eq('subject_code', row.data.current_subject_code)
+      .eq('id', row.offeringId);
+    updateOfferingQuery = row.data.current_subject_code
+      ? updateOfferingQuery.eq('subject_code', row.data.current_subject_code)
+      : updateOfferingQuery.eq('slug', row.data.subject_slug ?? '');
+    const { data: updatedOffering, error: offeringUpdateError } = await updateOfferingQuery
       .select('id')
       .maybeSingle();
 
@@ -306,6 +317,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     dryRun: false,
     updatedCount,
-    errors: resolveErrors,
+    errors: resolveErrors.slice(0, 10),
+    errorCount: resolveErrors.length,
   });
 }

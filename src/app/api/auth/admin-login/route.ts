@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const { ADMIN_EMAIL, ADMINPASS } = getServerEnv();
   if (!ADMINPASS || ADMINPASS.length < 8) {
     return NextResponse.json(
-      { error: 'Admin passkey is not configured on the server' },
+      { error: 'Superuser sign-in is unavailable' },
       { status: 503 }
     );
   }
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
   if (!verifyAdminPass(parsed.data.password, ADMINPASS)) {
     return NextResponse.json(
-      { error: 'Invalid admin password' },
+      { error: 'Invalid password' },
       { status: 401 }
     );
   }

@@ -108,11 +108,17 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (!existingRole) {
-    await admin.from('user_roles').insert({
+    const { error: roleError } = await admin.from('user_roles').insert({
       user_id: adminUser.id,
       role: 'admin',
       is_active: true,
     });
+    if (roleError) {
+      return NextResponse.json(
+        { error: `Failed to assign admin role: ${roleError.message}` },
+        { status: 500 }
+      );
+    }
   }
 
   // Create real Supabase session cookies for the browser

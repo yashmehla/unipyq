@@ -1,0 +1,201 @@
+import { z } from 'zod';
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { hasAdminRole } from '@/features/auth/permissions';
+import type { UserRoleRow } from '@/types/database';
+
+const slugRegex = /^[a-z0-9-]+$/;
+
+const cataloguePayloadSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('university'),
+    name: z.string().trim().min(2).max(160),
+    short_name: z.string().trim().min(1).max(32),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    city: z.string().trim().max(80).optional(),
+    state: z.string().trim().max(80).optional(),
+  }),
+  z.object({
+    kind: z.literal('institute'),
+    university_id: z.string().uuid(),
+    name: z.string().trim().min(2).max(200),
+    short_name: z.string().trim().min(1).max(32),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    city: z.string().trim().max(80).optional(),
+  }),
+  z.object({
+    kind: z.literal('programme'),
+    university_id: z.string().uuid(),
+    name: z.string().trim().min(2).max(160),
+    short_name: z.string().trim().min(1).max(40),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    duration_semesters: z.coerce.number().int().min(1).max(16),
+  }),
+  z.object({
+    kind: z.literal('scheme'),
+    university_id: z.string().uuid(),
+    name: z.string().trim().min(2).max(120),
+    code: z.string().trim().min(1).max(32),
+    effective_from_year: z.coerce.number().int().min(1990).max(2100).optional(),
+  }),
+  z.object({
+    kind: z.literal('semester'),
+    programme_id: z.string().uuid(),
+    scheme_id: z.string().uuid(),
+    number: z.coerce.number().int().min(1).max(16),
+    label: z.string().trim().min(1).max(40),
+  }),
+  z.object({
+    kind: z.literal('subject_offering'),
+    university_id: z.string().uuid(),
+    institute_id: z.string().uuid().optional().nullable(),
+    programme_id: z.string().uuid(),
+    scheme_id: z.string().uuid(),
+    semester_id: z.string().uuid(),
+    subject_code: z.string().trim().min(2).max(40),
+    subject_name: z.string().trim().min(2).max(160),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+  }),
+]);
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const admin = createAdminClient();
+  const { data: roles } = await admin
+    .from('user_roles')
+    .select('*')
+    .eq('user_id', user.id);
+
+  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const parsed = cataloguePayloadSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Validation failed', issues: parsed.error.flatten() },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  let insertError: { message: string } | null = null;
+  let createdId: string | null = null;
+
+  if (d.kind === 'university') {
+    const res = await admin
+      .from('universities')
+      .insert({
+        name: d.name,
+        short_name: d.short_name,
+        slug: d.slug,
+        city: d.city || null,
+        state: d.state || null,
+      })
+      .select('id')
+      .single();
+    insertError = res.error;
+    createdId = (res.data?.id as string | undefined) ?? null;
+  } else if (d.kind === 'institute') {
+    const res = await admin
+      .from('institutes')
+      .insert({
+        university_id: d.university_id,
+        name: d.name,
+        short_name: d.short_name,
+        slug: d.slug,
+        city: d.city || null,
+      })
+      .select('id')
+      .single();
+    insertError = res.error;
+    createdId = (res.data?.id as string | undefined) ?? null;
+  } else if (d.kind === 'programme') {
+    const res = await admin
+      .from('programmes')
+      .insert({
+        university_id: d.university_id,
+        name: d.name,
+        short_name: d.short_name,
+        slug: d.slug,
+        duration_semesters: d.duration_semesters,
+      })
+      .select('id')
+      .single();
+    insertError = res.error;
+    createdId = (res.data?.id as string | undefined) ?? null;
+  } else if (d.kind === 'scheme') {
+    const res = await admin
+      .from('schemes')
+      .insert({
+        university_id: d.university_id,
+        name: d.name,
+        code: d.code,
+        effective_from_year: d.effective_from_year ?? null,
+      })
+      .select('id')
+      .single();
+    insertError = res.error;
+    createdId = (res.data?.id as string | undefined) ?? null;
+  } else if (d.kind === 'semester') {
+    const res = await admin
+      .from('semesters')
+      .insert({
+        programme_id: d.programme_id,
+        scheme_id: d.scheme_id,
+        number: d.number,
+        label: d.label,
+      })
+      .select('id')
+      .single();
+    insertError = res.error;
+    createdId = (res.data?.id as string | undefined) ?? null;
+  } else {
+    const res = await admin
+      .from('subject_offerings')
+      .insert({
+        university_id: d.university_id,
+        institute_id: d.institute_id || null,
+        programme_id: d.programme_id,
+        scheme_id: d.scheme_id,
+        semester_id: d.semester_id,
+        subject_code: d.subject_code,
+        subject_name: d.subject_name,
+        slug: d.slug,
+      })
+      .select('id')
+      .single();
+    insertError = res.error;
+    createdId = (res.data?.id as string | undefined) ?? null;
+  }
+
+  if (insertError) {
+    return NextResponse.json(
+      { error: insertError.message },
+      { status: 400 }
+    );
+  }
+
+  await admin.from('audit_logs').insert({
+    actor_user_id: user.id,
+    action: `catalogue_create_${d.kind}`,
+    entity_type: d.kind,
+    entity_id: createdId,
+  });
+
+  return NextResponse.json({ ok: true, id: createdId });
+}

@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { DraftLegalBanner } from '@/components/legal/DraftLegalBanner';
+import { LegalNoticeBanner } from '@/components/legal/LegalNoticeBanner';
 import { getPublicEnv } from '@/lib/env';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy (Draft)',
+  title: 'Privacy Policy',
 };
 
 export default function PrivacyPage() {
@@ -11,9 +11,9 @@ export default function PrivacyPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <DraftLegalBanner />
+      <LegalNoticeBanner />
       <h1 className="text-2xl font-semibold text-neutral-900">
-        Privacy Policy (Draft, DPDP Act 2023)
+        Privacy Policy
       </h1>
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-neutral-700">
         <p>

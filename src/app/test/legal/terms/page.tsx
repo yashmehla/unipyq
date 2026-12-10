@@ -1,16 +1,16 @@
 import type { Metadata } from 'next';
-import { DraftLegalBanner } from '@/components/legal/DraftLegalBanner';
+import { LegalNoticeBanner } from '@/components/legal/LegalNoticeBanner';
 
 export const metadata: Metadata = {
-  title: 'Terms of Use & Contributor Terms (Draft)',
+  title: 'Terms of Use & Contributor Terms',
 };
 
 export default function TermsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <DraftLegalBanner />
+      <LegalNoticeBanner />
       <h1 className="text-2xl font-semibold text-neutral-900">
-        Terms of Use &amp; Contributor Terms (Draft)
+        Terms of Use &amp; Contributor Terms
       </h1>
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-neutral-700">
         <p>

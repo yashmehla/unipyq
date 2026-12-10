@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
 import { requireModeratorOrAdmin } from '@/features/auth/server';
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ModerationQueue } from '@/features/moderation/components/ModerationQueue';
+import { ResourceManager } from '@/features/moderation/components/ResourceManager';
 import {
   canModerateInstitute,
   getActiveInstituteAdminScopes,
@@ -50,26 +50,59 @@ export default async function ModerationPage() {
     approvedQuery = approvedQuery.in('institute_id', instituteIds);
   }
 
+  const loadManageableResources = async () => {
+    const allResources: Resource[] = [];
+    const batchSize = 500;
+
+    for (let offset = 0; ; offset += batchSize) {
+      let query = admin
+        .from('resources')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + batchSize - 1);
+      if (!canModerateGlobally) {
+        query = query.in('institute_id', instituteIds);
+      }
+
+      const { data, error } = await query;
+      if (error) return { data: null, error };
+
+      const batch = (data as Resource[] | null) ?? [];
+      allResources.push(...batch);
+      if (batch.length < batchSize) return { data: allResources, error: null };
+    }
+  };
+
   const [
     { data: pending, error: pendingError },
     { data: recentlyApproved, error: approvedError },
-    { data: reports, error: reportsError },
+    { data: manageableResources, error: resourcesError },
   ] = await Promise.all([
     pendingQuery,
     approvedQuery,
-    createClient().then((supabase) =>
-      supabase
-        .from('resource_reports')
-        .select('*')
-        .eq('status', 'open')
-        .order('created_at', { ascending: true })
-    ),
+    loadManageableResources(),
   ]);
+  const { data: allOpenReports, error: reportsError } = await admin
+    .from('resource_reports')
+    .select('*')
+    .eq('status', 'open')
+    .order('created_at', { ascending: true });
+
+  const manageableResourceIds = new Set(
+    ((manageableResources as Resource[] | null) ?? []).map((resource) => resource.id)
+  );
+  const visibleReports = canModerateGlobally
+    ? (allOpenReports as ReportRow[] | null) ?? []
+    : ((allOpenReports as ReportRow[] | null) ?? []).filter((report) =>
+        manageableResourceIds.has(report.resource_id)
+      );
 
   const queueError = [
     pendingError ? `Pending submissions: ${pendingError.message}` : null,
     reportsError ? `Open reports: ${reportsError.message}` : null,
     approvedError ? `Recently approved submissions: ${approvedError.message}` : null,
+    resourcesError ? `Manageable resources: ${resourcesError.message}` : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -92,8 +125,9 @@ export default async function ModerationPage() {
       <div className="mt-6">
         <ModerationQueue
           pendingResources={sortedPending}
-          openReports={(reports as ReportRow[] | null) ?? []}
+          openReports={visibleReports}
           recentlyApproved={(recentlyApproved as Resource[] | null) ?? []}
+          manageableResources={(manageableResources as Resource[] | null) ?? []}
           queueError={queueError || null}
         />
       </div>

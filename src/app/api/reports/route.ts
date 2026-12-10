@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { verifyTurnstileToken } from '@/lib/security/turnstile';
+import { getStorageProvider } from '@/features/storage';
 import {
   canModerateInstitute,
   hasModeratorOrAdminRole,
@@ -32,6 +33,22 @@ const resolveReportSchema = z.object({
   report_id: z.string().uuid(),
   status: z.enum(['resolved', 'dismissed']),
   resolution_notes: z.string().trim().max(500).optional(),
+  remove_resource: z.boolean().default(false),
+}).superRefine((value, context) => {
+  if (value.remove_resource && value.status !== 'resolved') {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['status'],
+      message: 'A report must be resolved when removing its resource',
+    });
+  }
+  if (value.remove_resource && !value.resolution_notes) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['resolution_notes'],
+      message: 'Provide a reason before removing the resource',
+    });
+  }
 });
 
 export async function POST(request: Request) {
@@ -139,7 +156,7 @@ export async function PATCH(request: Request) {
   const admin = createAdminClient();
   const { data: report, error: reportLookupError } = await admin
     .from('resource_reports')
-    .select('resource_id')
+    .select('id, resource_id')
     .eq('id', parsed.data.report_id)
     .maybeSingle();
 
@@ -152,7 +169,7 @@ export async function PATCH(request: Request) {
 
   const { data: resource, error: resourceLookupError } = await admin
     .from('resources')
-    .select('institute_id')
+    .select('*')
     .eq('id', report.resource_id)
     .maybeSingle();
 
@@ -169,6 +186,63 @@ export async function PATCH(request: Request) {
     );
   }
 
+  if (parsed.data.remove_resource && resource.status !== 'removed') {
+    if (
+      resource.resource_type !== 'video_link' &&
+      resource.storage_key &&
+      (resource.status === 'approved' || resource.status === 'pending')
+    ) {
+      try {
+        await getStorageProvider().deleteObject(
+          resource.storage_key,
+          resource.status === 'approved' ? 'public' : 'private'
+        );
+      } catch (error) {
+        return NextResponse.json(
+          {
+            error:
+              error instanceof Error
+                ? `Resource storage deletion failed: ${error.message}`
+                : 'Resource storage deletion failed',
+          },
+          { status: 502 }
+        );
+      }
+    }
+
+    const { error: resourceUpdateError } = await admin
+      .from('resources')
+      .update({
+        status: 'removed',
+        removal_reason: parsed.data.resolution_notes,
+        reviewed_by: user.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', resource.id);
+    if (resourceUpdateError) {
+      return NextResponse.json(
+        { error: 'The file was removed, but the resource record could not be updated' },
+        { status: 500 }
+      );
+    }
+
+    if (resource.status !== 'removed') {
+      const { error: removalAuditError } = await admin.from('audit_logs').insert({
+        actor_user_id: user.id,
+        action: 'resource_remove',
+        entity_type: 'resource',
+        entity_id: resource.id,
+        metadata: { reason: parsed.data.resolution_notes, report_id: report.id },
+      });
+      if (removalAuditError) {
+        return NextResponse.json(
+          { error: 'Resource was removed but the audit log could not be recorded' },
+          { status: 500 }
+        );
+      }
+    }
+  }
+
   const { error } = await admin
     .from('resource_reports')
     .update({
@@ -181,7 +255,11 @@ export async function PATCH(request: Request) {
 
   if (error) {
     return NextResponse.json(
-      { error: 'Failed to update report' },
+      {
+        error: parsed.data.remove_resource
+          ? 'Resource was removed, but the report could not be updated'
+          : 'Failed to update report',
+      },
       { status: 500 }
     );
   }
@@ -196,10 +274,17 @@ export async function PATCH(request: Request) {
 
   if (auditError) {
     return NextResponse.json(
-      { error: 'Report was updated but the audit log could not be recorded' },
+      {
+        error: parsed.data.remove_resource
+          ? 'Resource was removed and the report updated, but the audit log could not be recorded'
+          : 'Report was updated but the audit log could not be recorded',
+      },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({
+    ok: true,
+    resourceRemoved: parsed.data.remove_resource,
+  });
 }

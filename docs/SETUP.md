@@ -74,7 +74,8 @@
      6. `supabase/migrations/0006_table_grants.sql`
      7. `supabase/migrations/0007_service_role_grants.sql`
      8. `supabase/migrations/0008_scoped_administrators.sql`
-     9. `supabase/seed.sql` (loads Kurukshetra University → JMIT → B.Tech CSE → 2022 Scheme → Sem 3)
+     9. `supabase/migrations/0009_resource_upload_sessions.sql`
+     10. `supabase/seed.sql` (loads Kurukshetra University → JMIT → B.Tech CSE → 2022 Scheme → Sem 3)
    - Or via CLI: `supabase link --project-ref <ref>` then `supabase db push`.
    - For an existing project, apply `0007_service_role_grants.sql` in the
      SQL Editor to repair table privileges. Confirm `SUPABASE_SERVICE_ROLE_KEY`
@@ -119,6 +120,12 @@
 ### Alternative Fallback: Backblaze B2 (10 GB Free)
 See `docs/STORAGE_SWAP.md` for `STORAGE_PROVIDER=b2` variables.
 
+### Optional: Google Drive (managed PDFs)
+Follow [Google Drive setup](./setupdrive.md) to configure OAuth and use the
+Workspace account's app-created `UniPYQ` folder for new direct PDF uploads.
+The existing **Google Drive Link (View-Only)** option remains available; linked
+files are not copied or migrated automatically.
+
 ---
 
 ## 5. Setting Up Cloudflare Turnstile
@@ -150,8 +157,9 @@ See `docs/STORAGE_SWAP.md` for `STORAGE_PROVIDER=b2` variables.
 | `NEXT_PUBLIC_SUPABASE_URL` | Public | Supabase → Settings → API | `.env.local`, Vercel, GitHub Secret |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Supabase → Settings → API | `.env.local`, Vercel, GitHub Secret |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Server-only** | Supabase → Settings → API | `.env.local`, Vercel |
-| `STORAGE_PROVIDER` | **Server-only** | `r2`, `b2`, or `supabase` | `.env.local`, Vercel |
+| `STORAGE_PROVIDER` | **Server-only** | `r2`, `b2`, `supabase`, or `google_drive` | `.env.local`, Vercel |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PRIVATE_BUCKET`, `R2_PUBLIC_BUCKET`, `R2_PUBLIC_BASE_URL` | **Server-only** | Cloudflare R2 | `.env.local`, Vercel |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | **Server-only** | Google Cloud OAuth client and Workspace authorization | `.env.local`, Vercel |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Public | Cloudflare Turnstile | `.env.local`, Vercel |
 | `TURNSTILE_SECRET_KEY` | **Server-only** | Cloudflare Turnstile | `.env.local`, Vercel |
 | `NEXT_PUBLIC_UMAMI_WEBSITE_ID`, `NEXT_PUBLIC_UMAMI_SCRIPT_URL` | Public | Umami | `.env.local`, Vercel |

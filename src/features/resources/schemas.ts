@@ -6,6 +6,7 @@ import { extractYouTubeVideoId } from './youtube';
 export const presignUploadSchema = z.object({
   subject_offering_id: z.string().uuid('Select a subject'),
   resource_type: z.enum(['pyq', 'note']),
+  file_name: z.string().trim().min(1).max(200).optional(),
   content_type: z.literal('application/pdf', {
     errorMap: () => ({ message: 'Only PDF files are allowed' }),
   }),

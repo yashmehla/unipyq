@@ -1,16 +1,25 @@
 import { getServerEnv } from '@/lib/env.server';
+import { GoogleDriveStorageProvider } from './google-drive-provider';
 import { S3CompatibleStorageProvider } from './s3-provider';
 import { SupabaseStorageProvider } from './supabase-provider';
 import type { StorageProvider } from './types';
+import type { StorageProviderName } from '@/types/database';
 
-export function getStorageProvider(): StorageProvider {
+export function getStorageProvider(
+  providerName?: StorageProviderName
+): StorageProvider {
   const env = getServerEnv();
+  const selectedProvider = providerName ?? env.STORAGE_PROVIDER;
 
-  if (env.STORAGE_PROVIDER === 'supabase') {
+  if (selectedProvider === 'google_drive') {
+    return new GoogleDriveStorageProvider();
+  }
+
+  if (selectedProvider === 'supabase') {
     return new SupabaseStorageProvider();
   }
 
-  if (env.STORAGE_PROVIDER === 'b2') {
+  if (selectedProvider === 'b2') {
     const endpoint = process.env.B2_ENDPOINT;
     const region = process.env.B2_REGION;
     const accessKeyId = process.env.B2_ACCESS_KEY_ID;

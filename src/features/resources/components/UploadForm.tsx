@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileUp, Link2, Loader2, Youtube } from 'lucide-react';
 import { MAX_PDF_BYTES } from '@/lib/security/pdf';
@@ -32,10 +32,62 @@ export function UploadForm({ offerings }: UploadFormProps) {
   const [confirmed, setConfirmed] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const uploadRequest = useRef<XMLHttpRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
+  async function discardUpload(storageKey: string): Promise<boolean> {
+    try {
+      const response = await fetch('/api/uploads/discard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storage_key: storageKey }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function uploadFile(
+    url: string,
+    headers: Record<string, string>,
+    selectedFile: File
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      uploadRequest.current = request;
+      request.open('PUT', url);
+      Object.entries(headers).forEach(([name, value]) => {
+        request.setRequestHeader(name, value);
+      });
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          setUploadProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+      request.onload = () => {
+        uploadRequest.current = null;
+        if (request.status >= 200 && request.status < 300) {
+          resolve();
+        } else {
+          reject(new Error('Direct file upload to storage failed.'));
+        }
+      };
+      request.onerror = () => {
+        uploadRequest.current = null;
+        reject(new Error('Direct file upload to storage failed.'));
+      };
+      request.onabort = () => {
+        uploadRequest.current = null;
+        reject(new Error('Upload canceled.'));
+      };
+      request.send(selectedFile);
+    });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,6 +98,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
       return;
     }
     setSubmitting(true);
+    let uploadStorageKey: string | null = null;
 
     try {
       let storageKey: string | undefined;
@@ -74,6 +127,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
           body: JSON.stringify({
             subject_offering_id: offeringId,
             resource_type: resourceType,
+            file_name: file.name,
             content_type: 'application/pdf',
             file_size_bytes: file.size,
           }),
@@ -91,18 +145,30 @@ export function UploadForm({ offerings }: UploadFormProps) {
           setSubmitting(false);
           return;
         }
+        uploadStorageKey = presignJson.storageKey;
 
-        const putRes = await fetch(presignJson.uploadUrl, {
-          method: 'PUT',
-          headers: presignJson.headers ?? { 'Content-Type': 'application/pdf' },
-          body: file,
-        });
-
-        if (!putRes.ok) {
-          setError('Direct file upload to storage failed.');
-          setSubmitting(false);
+        setUploadProgress(0);
+        try {
+          await uploadFile(
+            presignJson.uploadUrl,
+            presignJson.headers ?? { 'Content-Type': 'application/pdf' },
+            file
+          );
+        } catch (uploadError) {
+          const cleaned = await discardUpload(uploadStorageKey);
+          setError(
+            uploadError instanceof Error && uploadError.message === 'Upload canceled.'
+              ? cleaned
+                ? 'Upload canceled.'
+                : 'Upload canceled, but the temporary file could not be cleaned up.'
+              : cleaned
+                ? 'Direct file upload to storage failed.'
+                : 'Direct file upload failed and the temporary file could not be cleaned up.'
+          );
+          setUploadProgress(null);
           return;
         }
+        setUploadProgress(null);
 
         storageKey = presignJson.storageKey;
         fileSizeBytes = file.size;
@@ -141,10 +207,17 @@ export function UploadForm({ offerings }: UploadFormProps) {
       };
 
       if (!createRes.ok) {
-        setError(
+        const cleaned = uploadStorageKey
+          ? await discardUpload(uploadStorageKey)
+          : true;
+        const createError =
           createJson.error === 'Bot verification failed'
             ? 'Bot verification failed. Please retry; if it persists, check the Cloudflare site key, secret key, and allowed hostname.'
-            : (createJson.error ?? 'Failed to submit resource.')
+            : (createJson.error ?? 'Failed to submit resource.');
+        setError(
+          cleaned
+            ? createError
+            : `${createError} The temporary file could not be cleaned up.`
         );
         setTurnstileToken(null);
         setTurnstileResetKey((key) => key + 1);
@@ -157,6 +230,8 @@ export function UploadForm({ offerings }: UploadFormProps) {
           ? 'Submitted and auto-published!'
           : 'Submitted for moderator review.'
       );
+      uploadStorageKey = null;
+      setUploadProgress(null);
       setTitle('');
       setDescription('');
       setGoogleDriveUrl('');
@@ -167,7 +242,15 @@ export function UploadForm({ offerings }: UploadFormProps) {
       setTurnstileResetKey((key) => key + 1);
       router.refresh();
     } catch {
-      setError('Unexpected error during upload.');
+      const cleaned = uploadStorageKey
+        ? await discardUpload(uploadStorageKey)
+        : true;
+      setError(
+        cleaned
+          ? 'Unexpected error during upload.'
+          : 'Unexpected error during upload and the temporary file could not be cleaned up.'
+      );
+      setUploadProgress(null);
       setTurnstileToken(null);
       setTurnstileResetKey((key) => key + 1);
     } finally {
@@ -382,6 +465,28 @@ export function UploadForm({ offerings }: UploadFormProps) {
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 className="mt-1 block w-full text-sm text-neutral-600 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-emerald-800 hover:file:bg-emerald-100"
               />
+              <p className="mt-1 text-xs text-neutral-500">
+                When Google Drive storage is configured, new uploads are saved
+                in the UniPYQ folder. The existing Drive-link option remains available.
+              </p>
+              {uploadProgress !== null && (
+                <div className="mt-3 flex items-center gap-3 text-xs text-neutral-600">
+                  <progress
+                    className="h-2 flex-1 accent-emerald-600"
+                    max={100}
+                    value={uploadProgress}
+                    aria-label="PDF upload progress"
+                  />
+                  <span>{uploadProgress}%</span>
+                  <button
+                    type="button"
+                    onClick={() => uploadRequest.current?.abort()}
+                    className="font-medium text-red-700 underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

@@ -11,11 +11,16 @@ import {
   fetchYouTubeOEmbed,
 } from '@/features/resources/youtube';
 import { extractGoogleDriveFileId } from '@/features/resources/google-drive';
+import { getGoogleDriveFileIdForStorageKey } from '@/lib/google-drive/client';
 import { getStorageProvider } from '@/features/storage';
 import { isPdfMagicBytes } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { verifyTurnstileToken } from '@/lib/security/turnstile';
-import type { ResourceStatus, UserRoleRow } from '@/types/database';
+import type {
+  ResourceStatus,
+  StorageProviderName,
+  UserRoleRow,
+} from '@/types/database';
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -101,10 +106,11 @@ export async function POST(request: Request) {
     );
   }
 
-  let storageProviderName: 'r2' | 'b2' | 'supabase' | 'google_drive' | null =
-    null;
+  let storageProviderName: StorageProviderName | null = null;
   let finalStorageKey: string | null = null;
   let googleDriveFileId: string | null = null;
+  let uploadSessionId: string | null = null;
+  let uploadedFileSizeBytes: number | null = null;
   let youtubeVideoId: string | null = null;
   let youtubeTitle: string | null = null;
   let youtubeChannel: string | null = null;
@@ -130,8 +136,6 @@ export async function POST(request: Request) {
     }
     storageProviderName = 'google_drive';
   } else {
-    const storage = getStorageProvider();
-    storageProviderName = storage.name;
     finalStorageKey = input.storage_key ?? null;
 
     if (!finalStorageKey) {
@@ -141,12 +145,95 @@ export async function POST(request: Request) {
       );
     }
 
+    const adminClient = createAdminClient();
+    const { data: uploadSession, error: uploadSessionError } = await adminClient
+      .from('resource_upload_sessions')
+      .select(
+        'id, user_id, subject_offering_id, storage_provider, file_size_bytes, expires_at, consumed_at, resource_id'
+      )
+      .eq('storage_key', finalStorageKey)
+      .maybeSingle();
+    if (uploadSessionError) {
+      return NextResponse.json(
+        { error: 'Could not verify the upload session' },
+        { status: 500 }
+      );
+    }
+    if (!uploadSession || uploadSession.user_id !== user.id) {
+      return NextResponse.json(
+        { error: 'Upload session is invalid or belongs to another user' },
+        { status: 403 }
+      );
+    }
+    if (uploadSession.subject_offering_id !== offering.id) {
+      return NextResponse.json(
+        { error: 'Upload session was created for a different subject' },
+        { status: 400 }
+      );
+    }
+    if (uploadSession.resource_id) {
+      const { data: existingResource, error: existingResourceError } =
+        await adminClient
+          .from('resources')
+          .select('id, status, uploaded_by')
+          .eq('id', uploadSession.resource_id)
+          .maybeSingle();
+      if (existingResourceError) {
+        return NextResponse.json(
+          { error: 'Could not verify the previous resource submission' },
+          { status: 500 }
+        );
+      }
+      if (existingResource?.uploaded_by === user.id) {
+        return NextResponse.json({
+          id: existingResource.id,
+          status: existingResource.status,
+        });
+      }
+    }
+    if (uploadSession.consumed_at) {
+      return NextResponse.json(
+        { error: 'This upload session has already been used' },
+        { status: 409 }
+      );
+    }
+    if (Date.parse(uploadSession.expires_at) <= Date.now()) {
+      return NextResponse.json(
+        { error: 'Upload session expired. Select the file and upload it again.' },
+        { status: 410 }
+      );
+    }
+    uploadedFileSizeBytes = Number(uploadSession.file_size_bytes);
+    if (
+      !Number.isSafeInteger(uploadedFileSizeBytes) ||
+      uploadedFileSizeBytes <= 0 ||
+      uploadedFileSizeBytes !== input.file_size_bytes
+    ) {
+      return NextResponse.json(
+        { error: 'Uploaded file size does not match the initialized session' },
+        { status: 400 }
+      );
+    }
+
+    uploadSessionId = uploadSession.id;
+    const storage = getStorageProvider(
+      uploadSession.storage_provider as StorageProviderName
+    );
+    storageProviderName = storage.name;
     // Verify %PDF- magic bytes on the uploaded private object
-    const firstBytes = await storage.getFirstBytes({
-      key: finalStorageKey,
-      bucketKind: 'private',
-      byteCount: 8,
-    });
+    let firstBytes: Uint8Array | null;
+    try {
+      firstBytes = await storage.getFirstBytes({
+        key: finalStorageKey,
+        bucketKind: 'private',
+        byteCount: 8,
+      });
+    } catch {
+      return NextResponse.json(
+        { error: 'Could not verify the uploaded PDF in storage. Retry the upload.' },
+        { status: 502 }
+      );
+    }
 
     if (!firstBytes || !isPdfMagicBytes(firstBytes)) {
       await storage.deleteObject(finalStorageKey, 'private').catch(() => {});
@@ -154,6 +241,23 @@ export async function POST(request: Request) {
         { error: 'Uploaded file failed PDF signature verification' },
         { status: 400 }
       );
+    }
+    if (storage.name === 'google_drive') {
+      try {
+        const fileId = await getGoogleDriveFileIdForStorageKey(finalStorageKey);
+        if (!fileId) {
+          return NextResponse.json(
+            { error: 'Could not verify the uploaded Google Drive file.' },
+            { status: 502 }
+          );
+        }
+        googleDriveFileId = fileId;
+      } catch {
+        return NextResponse.json(
+          { error: 'Could not verify the uploaded Google Drive file.' },
+          { status: 502 }
+        );
+      }
     }
   }
 
@@ -183,9 +287,16 @@ export async function POST(request: Request) {
         .eq('status', 'approved');
 
       if ((count ?? 0) >= threshold && finalStorageKey) {
-        const storage = getStorageProvider();
+        const storage = getStorageProvider(storageProviderName ?? undefined);
         const publicKey = finalStorageKey.replace(/^pending\//, 'approved/');
-        await storage.promoteToPublic(finalStorageKey, publicKey);
+        try {
+          await storage.promoteToPublic(finalStorageKey, publicKey);
+        } catch {
+          return NextResponse.json(
+            { error: 'Could not finalize the uploaded file for publication.' },
+            { status: 502 }
+          );
+        }
         finalStorageKey = publicKey;
         initialStatus = 'approved';
         approvedAt = new Date().toISOString();
@@ -216,9 +327,9 @@ export async function POST(request: Request) {
       storage_key: finalStorageKey,
       google_drive_file_id: googleDriveFileId,
       file_size_bytes:
-        input.resource_type === 'video_link' || googleDriveFileId
+        input.resource_type === 'video_link' || input.google_drive_url
           ? null
-          : input.file_size_bytes ?? null,
+          : uploadedFileSizeBytes,
       youtube_video_id: youtubeVideoId,
       youtube_title: youtubeTitle,
       youtube_channel: youtubeChannel,
@@ -237,6 +348,27 @@ export async function POST(request: Request) {
       { error: 'Failed to record resource submission' },
       { status: 500 }
     );
+  }
+
+  if (uploadSessionId) {
+    const adminClient = createAdminClient();
+    const { error: consumeError } = await adminClient
+      .from('resource_upload_sessions')
+      .update({
+        consumed_at: new Date().toISOString(),
+        resource_id: created.id,
+      })
+      .eq('id', uploadSessionId)
+      .is('consumed_at', null);
+    if (consumeError) {
+      return NextResponse.json(
+        {
+          error:
+            'Resource was submitted, but the upload receipt could not be finalized. Retry the submission to confirm its status.',
+        },
+        { status: 500 }
+      );
+    }
   }
 
   return NextResponse.json({

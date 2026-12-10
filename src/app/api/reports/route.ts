@@ -193,7 +193,9 @@ export async function PATCH(request: Request) {
       (resource.status === 'approved' || resource.status === 'pending')
     ) {
       try {
-        await getStorageProvider().deleteObject(
+        await getStorageProvider(
+          resource.storage_provider ?? undefined
+        ).deleteObject(
           resource.storage_key,
           resource.status === 'approved' ? 'public' : 'private'
         );

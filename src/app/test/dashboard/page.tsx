@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Bookmark, BookOpen, CheckCircle2, FileText } from 'lucide-react';
 import { requireUser } from '@/features/auth/server';
 import {
+  hasAdminConsoleRole,
   getActiveCrScopes,
   hasAdminRole,
   hasModeratorOrAdminRole,
@@ -13,6 +14,7 @@ import type { Resource, SubjectOffering } from '@/types/database';
 export default async function StudentDashboardPage() {
   const { user, profile, roles } = await requireUser();
   const isAdmin = hasAdminRole(roles);
+  const hasAdminConsole = hasAdminConsoleRole(roles);
   const isMod = hasModeratorOrAdminRole(roles);
   const isCr = getActiveCrScopes(roles).length > 0;
   const supabase = await createClient();
@@ -107,13 +109,20 @@ export default async function StudentDashboardPage() {
             <h1 className="text-2xl font-semibold text-neutral-900">
               {profile
                 ? `Welcome, ${profile.full_name}`
-                : isAdmin
-                  ? 'Superuser Account'
+                : hasAdminConsole
+                  ? isAdmin
+                    ? 'Superadmin Account'
+                    : 'Institute Admin Account'
                   : 'Student Dashboard'}
             </h1>
             {isAdmin && (
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
-                Admin
+                Superadmin
+              </span>
+            )}
+            {hasAdminConsole && !isAdmin && (
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
+                Institute Admin
               </span>
             )}
             {isMod && !isAdmin && (
@@ -130,13 +139,15 @@ export default async function StudentDashboardPage() {
           <p className="mt-1 text-sm text-neutral-600">
             {profile?.current_semester
               ? `Personalised feed for Semester ${profile.current_semester}`
-              : isAdmin
-                ? 'Signed in with full administrator privileges.'
+              : hasAdminConsole
+                ? isAdmin
+                  ? 'Signed in with site-wide Superadmin privileges.'
+                  : 'Signed in with administration privileges for assigned institutes.'
                 : 'Complete your academic profile to unlock your personalised semester feed.'}
           </p>
-          {(isAdmin || isMod || isCr) && (
+          {(hasAdminConsole || isMod || isCr) && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {isAdmin && (
+              {hasAdminConsole && (
                 <Link
                   href="/test/admin"
                   className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"

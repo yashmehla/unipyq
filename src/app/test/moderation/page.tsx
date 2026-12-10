@@ -1,7 +1,23 @@
+import { redirect } from 'next/navigation';
 import { requireModeratorOrAdmin } from '@/features/auth/server';
+import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ModerationQueue } from '@/features/moderation/components/ModerationQueue';
+import {
+  canModerateInstitute,
+  getActiveInstituteAdminScopes,
+} from '@/features/auth/permissions';
 import type { Resource } from '@/types/database';
+
+interface ReportRow {
+  id: string;
+  resource_id: string;
+  reason: string;
+  details: string;
+  reporter_contact_email: string | null;
+  status: string;
+  created_at: string;
+}
 
 const TYPE_PRIORITY: Record<string, number> = {
   pyq: 0,
@@ -10,31 +26,46 @@ const TYPE_PRIORITY: Record<string, number> = {
 };
 
 export default async function ModerationPage() {
-  await requireModeratorOrAdmin();
+  const { roles } = await requireModeratorOrAdmin();
   const admin = createAdminClient();
+  const canModerateGlobally = canModerateInstitute(roles, null);
+  const instituteIds = getActiveInstituteAdminScopes(roles)
+    .map((role) => role.institute_id)
+    .filter((id): id is string => Boolean(id));
+  if (!canModerateGlobally && instituteIds.length === 0) redirect('/test');
+
+  let pendingQuery = admin
+    .from('resources')
+    .select('*')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true });
+  let approvedQuery = admin
+    .from('resources')
+    .select('*')
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (!canModerateGlobally) {
+    pendingQuery = pendingQuery.in('institute_id', instituteIds);
+    approvedQuery = approvedQuery.in('institute_id', instituteIds);
+  }
 
   const [
     { data: pending, error: pendingError },
-    { data: reports, error: reportsError },
     { data: recentlyApproved, error: approvedError },
+    { data: reports, error: reportsError },
   ] = await Promise.all([
-    admin
-      .from('resources')
-      .select('*')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true }),
-    admin
-      .from('resource_reports')
-      .select('*')
-      .eq('status', 'open')
-      .order('created_at', { ascending: true }),
-    admin
-      .from('resources')
-      .select('*')
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false })
-      .limit(20),
+    pendingQuery,
+    approvedQuery,
+    createClient().then((supabase) =>
+      supabase
+        .from('resource_reports')
+        .select('*')
+        .eq('status', 'open')
+        .order('created_at', { ascending: true })
+    ),
   ]);
+
   const queueError = [
     pendingError ? `Pending submissions: ${pendingError.message}` : null,
     reportsError ? `Open reports: ${reportsError.message}` : null,
@@ -61,7 +92,7 @@ export default async function ModerationPage() {
       <div className="mt-6">
         <ModerationQueue
           pendingResources={sortedPending}
-          openReports={reports ?? []}
+          openReports={(reports as ReportRow[] | null) ?? []}
           recentlyApproved={(recentlyApproved as Resource[] | null) ?? []}
           queueError={queueError || null}
         />

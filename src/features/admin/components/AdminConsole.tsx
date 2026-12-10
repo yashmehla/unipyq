@@ -26,6 +26,7 @@ interface AdminUserSummary {
 }
 
 interface AdminConsoleProps {
+  isSuperAdmin: boolean;
   autoPublishSetting: { enabled: boolean; threshold: number };
   activeRoles: UserRoleRow[];
   auditLogs: AuditLogRow[];
@@ -44,6 +45,7 @@ interface AdminConsoleProps {
 }
 
 export function AdminConsole({
+  isSuperAdmin,
   autoPublishSetting,
   activeRoles,
   auditLogs,
@@ -64,7 +66,13 @@ export function AdminConsole({
 
   // Role assignment state
   const [targetUserId, setTargetUserId] = useState(users[0]?.id ?? '');
-  const [roleType, setRoleType] = useState<'cr' | 'moderator' | 'admin'>('cr');
+  const [userSearch, setUserSearch] = useState('');
+  const filteredUsers = users.filter((user) =>
+    `${user.email} ${user.id}`.toLowerCase().includes(userSearch.toLowerCase())
+  );
+  const [roleType, setRoleType] = useState<
+    'cr' | 'moderator' | 'institute_admin' | 'superadmin'
+  >('cr');
   const [roleInstituteId, setRoleInstituteId] = useState(institutes[0]?.id ?? '');
   const [roleProgrammeId, setRoleProgrammeId] = useState(programmes[0]?.id ?? '');
   const [semesterNumber, setSemesterNumber] = useState('3');
@@ -73,7 +81,7 @@ export function AdminConsole({
   // Catalogue creation state
   const [catKind, setCatKind] = useState<
     'university' | 'institute' | 'programme' | 'scheme' | 'semester' | 'subject_offering'
-  >('institute');
+  >(isSuperAdmin ? 'institute' : 'subject_offering');
   const [catUnivId, setCatUnivId] = useState(universities[0]?.id ?? '');
   const [catInstId, setCatInstId] = useState(institutes[0]?.id ?? '');
   const [catProgId, setCatProgId] = useState(programmes[0]?.id ?? '');
@@ -140,31 +148,50 @@ export function AdminConsole({
   async function assignRole(e: React.FormEvent) {
     e.preventDefault();
     setRoleMsg(null);
-    const res = await fetch('/api/admin/roles', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: targetUserId,
-        role: roleType,
-        institute_id: roleType === 'cr' && roleInstituteId ? roleInstituteId : null,
-        programme_id: roleType === 'cr' && roleProgrammeId ? roleProgrammeId : null,
-        semester_number: roleType === 'cr' ? Number(semesterNumber) : null,
-      }),
-    });
-    const json = (await res.json()) as { error?: string };
-    setRoleMsg(res.ok ? 'Role assigned.' : json.error ?? 'Failed.');
-    if (res.ok) {
-      router.refresh();
+    try {
+      const scopedInstitute =
+        roleType === 'cr' || roleType === 'institute_admin'
+          ? roleInstituteId || null
+          : null;
+      const res = await fetch('/api/admin/roles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: targetUserId,
+          role: roleType === 'superadmin' || roleType === 'institute_admin'
+            ? 'admin'
+            : roleType,
+          institute_id: scopedInstitute,
+          programme_id: roleType === 'cr' && roleProgrammeId ? roleProgrammeId : null,
+          semester_number: roleType === 'cr' ? Number(semesterNumber) : null,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      setRoleMsg(res.ok ? 'Role assigned.' : json.error ?? 'Failed to assign role.');
+      if (res.ok) router.refresh();
+    } catch {
+      setRoleMsg('Network error while assigning the role.');
     }
   }
 
   async function revokeRole(roleId: string) {
-    await fetch('/api/admin/roles', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role_id: roleId }),
-    });
-    router.refresh();
+    setRoleMsg(null);
+    try {
+      const res = await fetch('/api/admin/roles', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role_id: roleId }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setRoleMsg(json.error ?? 'Failed to revoke role.');
+        return;
+      }
+      setRoleMsg('Role revoked.');
+      router.refresh();
+    } catch {
+      setRoleMsg('Network error while revoking the role.');
+    }
   }
 
   async function createCatalogueItem(e: React.FormEvent) {
@@ -310,39 +337,48 @@ export function AdminConsole({
       {/* 1. Manage Catalogue */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
-          Add Catalogue Entry
+          {isSuperAdmin ? 'Add Catalogue Entry' : 'Add Subject to Your Institute'}
         </h2>
         <p className="mt-1 text-xs text-neutral-600">
-          Create universities, institutes, programmes, schemes, semesters, or
-          subject offerings.
+          {isSuperAdmin
+            ? 'Create universities, institutes, programmes, schemes, semesters, or subject offerings.'
+            : 'Create a subject offering for an institute you administer.'}
         </p>
 
         <form onSubmit={createCatalogueItem} className="mt-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              value={catKind}
-              onChange={(e) =>
-                setCatKind(
-                  e.target.value as
-                    | 'university'
-                    | 'institute'
-                    | 'programme'
-                    | 'scheme'
-                    | 'semester'
-                    | 'subject_offering'
-                )
-              }
-              className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            >
-              <option value="university">University</option>
-              <option value="institute">Institute / College</option>
-              <option value="programme">Programme / Course</option>
-              <option value="scheme">Scheme</option>
-              <option value="semester">Semester</option>
-              <option value="subject_offering">Subject Offering</option>
-            </select>
+            {isSuperAdmin ? (
+              <select
+                value={catKind}
+                onChange={(e) =>
+                  setCatKind(
+                    e.target.value as
+                      | 'university'
+                      | 'institute'
+                      | 'programme'
+                      | 'scheme'
+                      | 'semester'
+                      | 'subject_offering'
+                  )
+                }
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="university">University</option>
+                <option value="institute">Institute / College</option>
+                <option value="programme">Programme / Course</option>
+                <option value="scheme">Scheme</option>
+                <option value="semester">Semester</option>
+                <option value="subject_offering">Subject Offering</option>
+              </select>
+            ) : (
+              <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-700">
+                Subject offering
+              </p>
+            )}
 
-            {catKind !== 'university' && catKind !== 'semester' && (
+            {isSuperAdmin &&
+              catKind !== 'university' &&
+              catKind !== 'semester' && (
               <select
                 value={catUnivId}
                 onChange={(e) => setCatUnivId(e.target.value)}
@@ -359,10 +395,20 @@ export function AdminConsole({
             {catKind === 'subject_offering' && (
               <select
                 value={catInstId}
-                onChange={(e) => setCatInstId(e.target.value)}
+                onChange={(e) => {
+                  const instituteId = e.target.value;
+                  setCatInstId(instituteId);
+                  const institute = institutes.find(
+                    (item) => item.id === instituteId
+                  );
+                  if (institute) setCatUnivId(institute.university_id);
+                }}
+                required={!isSuperAdmin}
                 className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
               >
-                <option value="">University-wide (all institutes)</option>
+                {isSuperAdmin && (
+                  <option value="">University-wide (all institutes)</option>
+                )}
                 {institutes.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.short_name}
@@ -674,22 +720,51 @@ export function AdminConsole({
       {/* 2. Role Management */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
-          Assign / Revoke CR, Moderator &amp; Admin Roles
+          {isSuperAdmin
+            ? 'Manage CRs, moderators, and administrators'
+            : 'Manage CRs for your institute'}
         </h2>
         <form onSubmit={assignRole} className="mt-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             {users.length > 0 ? (
-              <select
-                value={targetUserId}
-                onChange={(e) => setTargetUserId(e.target.value)}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm sm:col-span-2"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.email} ({u.id.slice(0, 8)}...)
-                  </option>
-                ))}
-              </select>
+              <div className="space-y-2 sm:col-span-2">
+                <input
+                  type="search"
+                  value={userSearch}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setUserSearch(value);
+                    const matchingUsers = users.filter((candidate) =>
+                      `${candidate.email} ${candidate.id}`
+                        .toLowerCase()
+                        .includes(value.toLowerCase())
+                    );
+                    if (!matchingUsers.some((candidate) => candidate.id === targetUserId)) {
+                      setTargetUserId(matchingUsers[0]?.id ?? '');
+                    }
+                  }}
+                  placeholder="Find user by email or UUID"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                {filteredUsers.length > 0 ? (
+                  <select
+                    value={targetUserId}
+                    required
+                    onChange={(e) => setTargetUserId(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {filteredUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.email} ({u.id.slice(0, 8)}...)
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-xs text-neutral-500">
+                    No matching users in this admin scope.
+                  </p>
+                )}
+              </div>
             ) : (
               <input
                 type="text"
@@ -703,64 +778,80 @@ export function AdminConsole({
 
             <select
               value={roleType}
-              onChange={(e) =>
-                setRoleType(e.target.value as 'cr' | 'moderator' | 'admin')
-              }
+              onChange={(e) => setRoleType(e.target.value as typeof roleType)}
               className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
             >
               <option value="cr">CR</option>
-              <option value="moderator">Moderator</option>
-              <option value="admin">Admin</option>
+              {isSuperAdmin && (
+                <>
+                  <option value="moderator">Global moderator</option>
+                  <option value="institute_admin">Institute admin</option>
+                  <option value="superadmin">Superadmin</option>
+                </>
+              )}
             </select>
           </div>
 
-          {roleType === 'cr' && (
+          {(roleType === 'cr' || roleType === 'institute_admin') && (
             <div className="grid gap-3 sm:grid-cols-3">
               <select
                 value={roleInstituteId}
                 onChange={(e) => setRoleInstituteId(e.target.value)}
+                required={roleType === 'institute_admin' || !isSuperAdmin}
                 className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
               >
-                <option value="">All institutes</option>
+                {roleType === 'cr' && isSuperAdmin && (
+                  <option value="">All institutes</option>
+                )}
                 {institutes.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.short_name}
                   </option>
                 ))}
               </select>
-              <select
-                value={roleProgrammeId}
-                onChange={(e) => setRoleProgrammeId(e.target.value)}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="">All programmes</option>
-                {programmes.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.short_name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                min={1}
-                max={16}
-                value={semesterNumber}
-                onChange={(e) => setSemesterNumber(e.target.value)}
-                placeholder="Semester #"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
+              {roleType === 'cr' && (
+                <>
+                  <select
+                    value={roleProgrammeId}
+                    onChange={(e) => setRoleProgrammeId(e.target.value)}
+                    className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">All programmes</option>
+                    {programmes.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.short_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    value={semesterNumber}
+                    onChange={(e) => setSemesterNumber(e.target.value)}
+                    placeholder="Semester #"
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </>
+              )}
             </div>
           )}
 
           <div className="flex items-center gap-3">
             <button
               type="submit"
+              disabled={
+                !targetUserId ||
+                ((roleType === 'cr' || roleType === 'institute_admin') &&
+                  (roleType === 'institute_admin' || !isSuperAdmin) &&
+                  !roleInstituteId)
+              }
               className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
             >
               Assign Role
             </button>
             {roleMsg && (
-              <span className="text-xs text-emerald-700">{roleMsg}</span>
+              <span className="text-xs text-neutral-700" role="status">{roleMsg}</span>
             )}
           </div>
         </form>
@@ -774,7 +865,21 @@ export function AdminConsole({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs"
               >
                 <span>
-                  <strong>{r.role.toUpperCase()}</strong> &middot;{' '}
+                  <strong>
+                    {r.role === 'admin'
+                      ? r.institute_id
+                        ? 'INSTITUTE ADMIN'
+                        : 'SUPERADMIN'
+                      : r.role.toUpperCase()}
+                  </strong>
+                  {r.institute_id && (
+                    <>
+                      {' '}&middot;{' '}
+                      {institutes.find((i) => i.id === r.institute_id)?.short_name ??
+                        'Institute'}
+                    </>
+                  )}
+                  {' '}&middot;{' '}
                   {matchedUser?.email ?? r.user_id}
                   {r.semester_number ? ` · Sem ${r.semester_number}` : ''}
                 </span>
@@ -791,6 +896,8 @@ export function AdminConsole({
         </div>
       </section>
 
+      {isSuperAdmin && (
+        <>
       {/* 3. CR Auto-Publish Toggle */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
@@ -873,8 +980,11 @@ export function AdminConsole({
           </pre>
         )}
       </section>
+        </>
+      )}
 
       {/* 5. Recent Audit Logs */}
+      {isSuperAdmin && (
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
           Recent Audit Logs ({auditLogs.length})
@@ -894,6 +1004,7 @@ export function AdminConsole({
           ))}
         </div>
       </section>
+      )}
     </div>
   );
 }

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { UserRoleRow } from '@/types/database';
 import {
+  canModerateInstitute,
   canUploadToScope,
   hasAdminRole,
+  hasAdminConsoleRole,
+  getActiveInstituteAdminScopes,
   hasModeratorOrAdminRole,
   isRoleActive,
 } from '../permissions';
@@ -121,5 +124,57 @@ describe('auth permissions and CR scoping', () => {
         now
       )
     ).toBe(true);
+  });
+
+  it('treats unscoped legacy admins as Superadmins and scopes institute admins', () => {
+    const superAdmin: UserRoleRow = {
+      ...baseCrRole,
+      role: 'admin',
+      university_id: null,
+      institute_id: null,
+      programme_id: null,
+      semester_number: null,
+    };
+    const instituteAdmin: UserRoleRow = {
+      ...baseCrRole,
+      role: 'admin',
+    };
+
+    expect(hasAdminRole([superAdmin], now)).toBe(true);
+    expect(hasAdminRole([instituteAdmin], now)).toBe(false);
+    expect(hasAdminConsoleRole([instituteAdmin], now)).toBe(true);
+    expect(getActiveInstituteAdminScopes([instituteAdmin], now)).toHaveLength(1);
+    expect(canModerateInstitute([instituteAdmin], 'inst-jmit', now)).toBe(true);
+    expect(canModerateInstitute([instituteAdmin], 'inst-other', now)).toBe(false);
+  });
+
+  it('limits institute admins to uploading in their assigned institute', () => {
+    const instituteAdmin: UserRoleRow = {
+      ...baseCrRole,
+      role: 'admin',
+    };
+
+    expect(
+      canUploadToScope(
+        [instituteAdmin],
+        {
+          instituteId: 'inst-jmit',
+          programmeId: 'prog-other',
+          semesterNumber: 7,
+        },
+        now
+      )
+    ).toBe(true);
+    expect(
+      canUploadToScope(
+        [instituteAdmin],
+        {
+          instituteId: 'inst-other',
+          programmeId: 'prog-cse',
+          semesterNumber: 3,
+        },
+        now
+      )
+    ).toBe(false);
   });
 });

@@ -73,11 +73,14 @@
      5. `supabase/migrations/0005_google_drive_links.sql`
      6. `supabase/migrations/0006_table_grants.sql`
      7. `supabase/migrations/0007_service_role_grants.sql`
-     8. `supabase/seed.sql` (loads Kurukshetra University → JMIT → B.Tech CSE → 2022 Scheme → Sem 3)
+     8. `supabase/migrations/0008_scoped_administrators.sql`
+     9. `supabase/seed.sql` (loads Kurukshetra University → JMIT → B.Tech CSE → 2022 Scheme → Sem 3)
    - Or via CLI: `supabase link --project-ref <ref>` then `supabase db push`.
    - For an existing project, apply `0007_service_role_grants.sql` in the
      SQL Editor to repair table privileges. Confirm `SUPABASE_SERVICE_ROLE_KEY`
      is the server-only `service_role` key, not the anon/public key.
+   - Apply subsequent migrations as released. Existing unscoped `admin` role
+     rows are automatically treated as Superadmins; no role-row conversion is needed.
 4. **Verify RLS:** Run `supabase/tests/rls_verification.sql` in the SQL Editor (it runs inside `BEGIN ... ROLLBACK` and leaves zero test data behind). Confirm it outputs `ALL RLS VERIFICATION TESTS PASSED`.
 5. **Enable Google OAuth:**
    - Go to https://console.cloud.google.com/ → **APIs & Services → Credentials → Create OAuth Client ID (Web)**.

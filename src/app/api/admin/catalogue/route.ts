@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { hasAdminRole } from '@/features/auth/permissions';
+import {
+  getActiveInstituteAdminScopes,
+  hasAdminConsoleRole,
+  hasAdminRole,
+} from '@/features/auth/permissions';
 import type { UserRoleRow } from '@/types/database';
 
 const slugRegex = /^[a-z0-9-]+$/;
@@ -103,17 +107,25 @@ async function authorizeAdmin() {
       ),
     };
   }
-  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+  const callerRoles = (roles as UserRoleRow[] | null) ?? [];
+  if (!hasAdminConsoleRole(callerRoles)) {
     return { response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) };
   }
 
-  return { admin, user };
+  return {
+    admin,
+    user,
+    isSuperAdmin: hasAdminRole(callerRoles),
+    instituteIds: getActiveInstituteAdminScopes(callerRoles)
+      .map((role) => role.institute_id)
+      .filter((id): id is string => Boolean(id)),
+  };
 }
 
 export async function POST(request: Request) {
   const auth = await authorizeAdmin();
   if ('response' in auth) return auth.response;
-  const { admin, user } = auth;
+  const { admin, user, isSuperAdmin, instituteIds } = auth;
 
   let body: unknown;
   try {
@@ -131,6 +143,18 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
+  if (
+    !isSuperAdmin &&
+    (d.kind !== 'subject_offering' ||
+      !d.institute_id ||
+      !instituteIds.includes(d.institute_id))
+  ) {
+    return NextResponse.json(
+      { error: 'You may only create subject offerings for your institute' },
+      { status: 403 }
+    );
+  }
+
   let insertError: { message: string } | null = null;
   let createdId: string | null = null;
 
@@ -203,6 +227,57 @@ export async function POST(request: Request) {
     insertError = res.error;
     createdId = (res.data?.id as string | undefined) ?? null;
   } else {
+    const [
+      { data: institute, error: instituteError },
+      { data: programme, error: programmeError },
+      { data: scheme, error: schemeError },
+      { data: semester, error: semesterError },
+    ] = await Promise.all([
+      d.institute_id
+        ? admin
+            .from('institutes')
+            .select('university_id')
+            .eq('id', d.institute_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      admin
+        .from('programmes')
+        .select('university_id')
+        .eq('id', d.programme_id)
+        .maybeSingle(),
+      admin
+        .from('schemes')
+        .select('university_id')
+        .eq('id', d.scheme_id)
+        .maybeSingle(),
+      admin
+        .from('semesters')
+        .select('programme_id, scheme_id')
+        .eq('id', d.semester_id)
+        .maybeSingle(),
+    ]);
+
+    if (
+      instituteError ||
+      programmeError ||
+      schemeError ||
+      semesterError ||
+      !programme ||
+      !scheme ||
+      !semester ||
+      (d.institute_id && !institute) ||
+      programme.university_id !== d.university_id ||
+      scheme.university_id !== d.university_id ||
+      (institute && institute.university_id !== d.university_id) ||
+      semester.programme_id !== d.programme_id ||
+      semester.scheme_id !== d.scheme_id
+    ) {
+      return NextResponse.json(
+        { error: 'Subject offering must use matching institute, programme, scheme, and semester records' },
+        { status: 400 }
+      );
+    }
+
     const res = await admin
       .from('subject_offerings')
       .insert({
@@ -228,12 +303,19 @@ export async function POST(request: Request) {
     );
   }
 
-  await admin.from('audit_logs').insert({
+  const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: `catalogue_create_${d.kind}`,
     entity_type: d.kind,
     entity_id: createdId,
   });
+
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Catalogue item was created but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ ok: true, id: createdId });
 }
@@ -241,7 +323,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await authorizeAdmin();
   if ('response' in auth) return auth.response;
-  const { admin, user } = auth;
+  const { admin, user, isSuperAdmin, instituteIds } = auth;
 
   let body: unknown;
   try {
@@ -260,13 +342,16 @@ export async function PATCH(request: Request) {
 
   const { kind, id, ...values } = parsed.data;
   const table = kind === 'institute' ? 'institutes' : 'subject_offerings';
+  if (kind === 'institute' && !isSuperAdmin && !instituteIds.includes(id)) {
+    return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
+  }
 
   let canonicalSubjectId: string | null = null;
   let updateCanonicalSubject = false;
   if (kind === 'subject_offering') {
     const { data: offering, error: offeringLookupError } = await admin
       .from('subject_offerings')
-      .select('canonical_subject_id')
+      .select('canonical_subject_id, institute_id')
       .eq('id', id)
       .maybeSingle();
 
@@ -278,6 +363,12 @@ export async function PATCH(request: Request) {
     }
     if (!offering) {
       return NextResponse.json({ error: 'Catalogue item not found' }, { status: 404 });
+    }
+    if (
+      !isSuperAdmin &&
+      (!offering.institute_id || !instituteIds.includes(offering.institute_id))
+    ) {
+      return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
     }
 
     canonicalSubjectId = offering.canonical_subject_id;

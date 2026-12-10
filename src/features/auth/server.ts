@@ -4,8 +4,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { Profile, UserRoleRow } from '@/types/database';
 import {
   hasAdminRole,
+  hasAdminConsoleRole,
   hasModeratorOrAdminRole,
   getActiveCrScopes,
+  getActiveInstituteAdminScopes,
 } from './permissions';
 
 export async function getAuthSession() {
@@ -73,4 +75,16 @@ export async function requireAdmin() {
     redirect('/test');
   }
   return session;
+}
+
+export async function requireAdminConsole() {
+  const session = await requireUser();
+  if (!hasAdminConsoleRole(session.roles)) {
+    redirect('/test');
+  }
+  return {
+    ...session,
+    isSuperAdmin: hasAdminRole(session.roles),
+    instituteAdminScopes: getActiveInstituteAdminScopes(session.roles),
+  };
 }

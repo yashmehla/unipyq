@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { hasModeratorOrAdminRole } from '@/features/auth/permissions';
+import {
+  canModerateInstitute,
+  hasModeratorOrAdminRole,
+} from '@/features/auth/permissions';
 import { getStorageProvider } from '@/features/storage';
 import type { UserRoleRow } from '@/types/database';
 
@@ -22,10 +25,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { data: roles } = await supabase
+  const { data: roles, error: roleLookupError } = await supabase
     .from('user_roles')
     .select('*')
     .eq('user_id', user.id);
+
+  if (roleLookupError) {
+    return NextResponse.json({ error: 'Could not verify permissions' }, { status: 500 });
+  }
 
   if (!hasModeratorOrAdminRole((roles as UserRoleRow[] | null) ?? [])) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -55,14 +62,23 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const { data: resource } = await admin
+  const { data: resource, error: resourceLookupError } = await admin
     .from('resources')
     .select('*')
     .eq('id', resource_id)
     .maybeSingle();
 
+  if (resourceLookupError) {
+    return NextResponse.json({ error: 'Could not load resource' }, { status: 500 });
+  }
   if (!resource) {
     return NextResponse.json({ error: 'Resource not found' }, { status: 404 });
+  }
+  if (!canModerateInstitute((roles as UserRoleRow[] | null) ?? [], resource.institute_id)) {
+    return NextResponse.json(
+      { error: 'Forbidden outside your institute scope' },
+      { status: 403 }
+    );
   }
 
   const now = new Date().toISOString();
@@ -122,13 +138,20 @@ export async function POST(request: Request) {
     );
   }
 
-  await admin.from('audit_logs').insert({
+  const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: `resource_${action}`,
     entity_type: 'resource',
     entity_id: resource_id,
     metadata: { reason: reason ?? null },
   });
+
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Resource was updated but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ ok: true, status: nextStatus });
 }

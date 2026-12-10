@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/features/auth/server';
+import { requireAdminConsole } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
 import type {
@@ -10,82 +10,178 @@ import type {
   University,
   UserRoleRow,
 } from '@/types/database';
+import type { User } from '@supabase/supabase-js';
+
+async function listAllUsers(admin: ReturnType<typeof createAdminClient>) {
+  const users: User[] = [];
+  const perPage = 1000;
+  for (let page = 1; page <= 100; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error(`Could not load users: ${error.message}`);
+    users.push(...data.users);
+    if (data.users.length < perPage) return users;
+  }
+  throw new Error('User list exceeded the supported administrative page limit');
+}
 
 export default async function AdminPage() {
-  await requireAdmin();
+  const { isSuperAdmin, instituteAdminScopes } = await requireAdminConsole();
   const admin = createAdminClient();
+  const managedInstituteIds = instituteAdminScopes
+    .map((role) => role.institute_id)
+    .filter((id): id is string => Boolean(id));
+
+  let institutesQuery = admin.from('institutes').select('*').order('name');
+  if (!isSuperAdmin) institutesQuery = institutesQuery.in('id', managedInstituteIds);
+  const { data: institutes, error: institutesError } = await institutesQuery;
+  if (institutesError) {
+    throw new Error(`Could not load institutes: ${institutesError.message}`);
+  }
+
+  const instituteRows = (institutes as Institute[] | null) ?? [];
+  const universityIds = [...new Set(instituteRows.map((item) => item.university_id))];
+
+  let universitiesQuery = admin.from('universities').select('*').order('name');
+  let programmesQuery = admin.from('programmes').select('*').order('name');
+  let schemesQuery = admin
+    .from('schemes')
+    .select('*')
+    .order('code', { ascending: false });
+  let subjectOfferingsQuery = admin
+    .from('subject_offerings')
+    .select(
+      '*, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
+    )
+    .order('subject_code')
+    .limit(1000);
+  let rolesQuery = admin
+    .from('user_roles')
+    .select('*')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (!isSuperAdmin) {
+    universitiesQuery = universitiesQuery.in('id', universityIds);
+    programmesQuery = programmesQuery.in('university_id', universityIds);
+    schemesQuery = schemesQuery.in('university_id', universityIds);
+    subjectOfferingsQuery = subjectOfferingsQuery.in(
+      'institute_id',
+      managedInstituteIds
+    );
+    rolesQuery = rolesQuery
+      .eq('role', 'cr')
+      .in('institute_id', managedInstituteIds);
+  }
+
+  const settingsQuery = isSuperAdmin
+    ? admin
+        .from('platform_settings')
+        .select('value')
+        .eq('key', 'cr_auto_publish')
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
+  const auditQuery = isSuperAdmin
+    ? admin
+        .from('audit_logs')
+        .select('id, action, entity_type, entity_id, created_at')
+        .order('created_at', { ascending: false })
+        .limit(30)
+    : Promise.resolve({ data: [], error: null });
 
   const [
-    { data: setting },
-    { data: roles },
-    { data: logs },
-    { data: usersPage },
-    { data: universities },
-    { data: institutes },
-    { data: programmes },
-    { data: schemes },
-    { data: semesters },
-    { data: subjectOfferings },
+    { data: setting, error: settingError },
+    { data: roles, error: rolesError },
+    { data: logs, error: logsError },
+    { data: universitiesData, error: universitiesQueryError },
+    { data: programmesData, error: programmesError },
+    { data: schemesData, error: schemesError },
+    { data: subjectOfferings, error: subjectsError },
+    { data: profiles, error: profilesError },
+    authUsers,
   ] = await Promise.all([
-    admin
-      .from('platform_settings')
-      .select('value')
-      .eq('key', 'cr_auto_publish')
-      .maybeSingle(),
-    admin
-      .from('user_roles')
-      .select('*')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(50),
-    admin
-      .from('audit_logs')
-      .select('id, action, entity_type, entity_id, created_at')
-      .order('created_at', { ascending: false })
-      .limit(30),
-    admin.auth.admin.listUsers({ page: 1, perPage: 100 }),
-    admin.from('universities').select('*').order('name'),
-    admin.from('institutes').select('*').order('name'),
-    admin.from('programmes').select('*').order('name'),
-    admin.from('schemes').select('*').order('code', { ascending: false }),
-    admin.from('semesters').select('*').order('number'),
-    admin
-      .from('subject_offerings')
-      .select(
-        '*, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
-      )
-      .order('subject_code')
-      .limit(1000),
+    settingsQuery,
+    rolesQuery,
+    auditQuery,
+    universitiesQuery,
+    programmesQuery,
+    schemesQuery,
+    subjectOfferingsQuery,
+    isSuperAdmin
+      ? Promise.resolve({ data: [], error: null })
+      : admin
+          .from('profiles')
+          .select('id')
+          .in('institute_id', managedInstituteIds),
+    listAllUsers(admin),
   ]);
 
+  const queryError = [
+    settingError,
+    rolesError,
+    logsError,
+    universitiesQueryError,
+    programmesError,
+    schemesError,
+    subjectsError,
+    profilesError,
+  ].find(Boolean);
+  if (queryError) throw new Error(`Could not load admin data: ${queryError.message}`);
+
+  const programmeIds = ((programmesData as Programme[] | null) ?? []).map(
+    (programme) => programme.id
+  );
+  let semestersData: Semester[] = [];
+  let semestersError: { message: string } | null = null;
+  if (isSuperAdmin || programmeIds.length > 0) {
+    let semestersQuery = admin.from('semesters').select('*').order('number');
+    if (!isSuperAdmin) {
+      semestersQuery = semestersQuery.in('programme_id', programmeIds);
+    }
+    const result = await semestersQuery;
+    semestersData = (result.data as Semester[] | null) ?? [];
+    semestersError = result.error;
+  }
+  if (semestersError) {
+    throw new Error(`Could not load semesters: ${semestersError.message}`);
+  }
+
+  const profileUserIds = new Set(
+    ((profiles as { id: string }[] | null) ?? []).map((profile) => profile.id)
+  );
+  const users = authUsers
+    .filter((user) => isSuperAdmin || profileUserIds.has(user.id))
+    .map((user) => ({ id: user.id, email: user.email ?? user.id }));
+  const programmes = (programmesData as Programme[] | null) ?? [];
   const autoPublish = (setting?.value as
     | { enabled: boolean; threshold: number }
     | undefined) ?? { enabled: false, threshold: 10 };
 
-  const users = (usersPage?.users ?? []).map((u) => ({
-    id: u.id,
-    email: u.email ?? u.id,
-  }));
-
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <h1 className="text-2xl font-semibold text-neutral-900">Admin Console</h1>
+      <h1 className="text-2xl font-semibold text-neutral-900">
+        {isSuperAdmin ? 'Superadmin Console' : 'Institute Admin Console'}
+      </h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Manage universities, institutes, courses, CR/moderator roles, CSV
-        imports, and audit logs.
+        {isSuperAdmin
+          ? 'Manage site-wide administration, institute access, users, and catalogue.'
+          : `Manage CR assignments, subjects, and moderation for ${instituteRows
+              .map((institute) => institute.short_name)
+              .join(', ')}.`}
       </p>
 
       <div className="mt-6">
         <AdminConsole
+          isSuperAdmin={isSuperAdmin}
           autoPublishSetting={autoPublish}
           activeRoles={(roles as UserRoleRow[] | null) ?? []}
           auditLogs={logs ?? []}
           users={users}
-          universities={(universities as University[] | null) ?? []}
-          institutes={(institutes as Institute[] | null) ?? []}
-          programmes={(programmes as Programme[] | null) ?? []}
-          schemes={(schemes as Scheme[] | null) ?? []}
-          semesters={(semesters as Semester[] | null) ?? []}
+          universities={(universitiesData as University[] | null) ?? []}
+          institutes={instituteRows}
+          programmes={programmes}
+          schemes={(schemesData as Scheme[] | null) ?? []}
+          semesters={semestersData}
           subjectOfferings={
             (subjectOfferings as
               | (SubjectOffering & {

@@ -11,7 +11,8 @@ import { parseAndValidateSubjectUpdateCsv } from '@/features/admin/csv-import';
 import type { UserRoleRow } from '@/types/database';
 
 const importPayloadSchema = z.object({
-  csv: z.string().min(10).max(500_000),
+  csv: z.string().max(500_000),
+  mode: z.enum(['add', 'update']).default('add'),
   dryRun: z.boolean().default(true),
   university_id: z.string().uuid(),
   institute_id: z.string().uuid().nullable(),
@@ -134,9 +135,6 @@ export async function POST(request: Request) {
   }
 
   const csvResult = parseAndValidateSubjectUpdateCsv(context.csv);
-  if (csvResult.validRows.length > 1000) {
-    return NextResponse.json({ error: 'Bulk edits are limited to 1,000 subjects per file' }, { status: 400 });
-  }
   if (csvResult.errors.length > 0) {
     return NextResponse.json({
       dryRun: true,
@@ -147,6 +145,28 @@ export async function POST(request: Request) {
     });
   }
 
+  const modeErrors = csvResult.validRows
+    .filter((row) => row.data.action !== context.mode)
+    .map((row) => ({
+      lineNumber: row.lineNumber,
+      message:
+        context.mode === 'add'
+          ? 'This row identifies an existing subject. Switch to “Update existing subjects” to edit it.'
+          : 'This row adds a new subject. Switch to “Add new subjects” to import it.',
+    }));
+  if (modeErrors.length > 0) {
+    return NextResponse.json({
+      dryRun: true,
+      validCount: 0,
+      errors: modeErrors.slice(0, 10),
+      errorCount: modeErrors.length,
+      preview: [],
+    });
+  }
+  if (csvResult.validRows.length > 1000) {
+    return NextResponse.json({ error: 'Bulk imports and updates are limited to 1,000 subjects per file' }, { status: 400 });
+  }
+
   type CsvRow = (typeof csvResult.validRows)[number];
   const resolvedRows: (
     | { action: 'add'; lineNumber: number; data: CsvRow['data'] }
@@ -155,6 +175,7 @@ export async function POST(request: Request) {
         lineNumber: number;
         offeringId: string;
         canonicalSubjectId: string | null;
+        changed: boolean;
         data: CsvRow['data'];
       }
   )[] = [];
@@ -183,7 +204,7 @@ export async function POST(request: Request) {
       } else if (existing?.length) {
         resolveErrors.push({
           lineNumber: row.lineNumber,
-          message: 'This subject code already exists here. Use action=update to edit it.',
+          message: 'This subject code already exists here. Switch to Update existing subjects if you meant to change it.',
         });
       } else {
         resolvedRows.push({
@@ -197,7 +218,7 @@ export async function POST(request: Request) {
 
     let offeringQuery = admin
       .from('subject_offerings')
-      .select('id, canonical_subject_id')
+      .select('id, canonical_subject_id, subject_code, subject_name')
       .eq('university_id', context.university_id)
       .eq('programme_id', context.programme_id)
       .eq('scheme_id', context.scheme_id)
@@ -244,26 +265,36 @@ export async function POST(request: Request) {
         lineNumber: row.lineNumber,
         offeringId: offering.id,
         canonicalSubjectId: offering.canonical_subject_id,
+        changed:
+          offering.subject_code !== row.data.subject_code ||
+          offering.subject_name !== row.data.subject_name,
         data: row.data,
       });
     }
   }
 
   if (parsed.data.dryRun || resolveErrors.length > 0) {
+    const unchangedCount = resolvedRows.filter(
+      (row) => row.action === 'update' && !row.changed
+    ).length;
+    const changeCount = resolvedRows.length - unchangedCount;
     return NextResponse.json({
       dryRun: true,
-      validCount: resolvedRows.length,
+      validCount: changeCount,
+      unchangedCount,
       errors: resolveErrors.slice(0, 10),
       errorCount: resolveErrors.length,
-      preview: resolvedRows.slice(0, 10).map(({ lineNumber, data }) => ({
-        lineNumber,
-        data,
+      preview: resolvedRows.slice(0, 10).map((row) => ({
+        lineNumber: row.lineNumber,
+        willChange: row.action === 'add' ? true : row.changed,
+        data: row.data,
       })),
     });
   }
 
   let updatedCount = 0;
   let createdCount = 0;
+  let unchangedCount = 0;
   for (const row of resolvedRows) {
     if (row.action === 'add') {
       const baseSlug =
@@ -325,6 +356,11 @@ export async function POST(request: Request) {
       } else {
         createdCount++;
       }
+      continue;
+    }
+
+    if (!row.changed) {
+      unchangedCount++;
       continue;
     }
 
@@ -401,34 +437,38 @@ export async function POST(request: Request) {
     updatedCount++;
   }
 
-  const { error: auditError } = await admin.from('audit_logs').insert({
-    actor_user_id: user.id,
-    action: 'bulk_subjects_changed',
-    entity_type: 'subject_offering',
-    metadata: {
-      university_id: context.university_id,
-      institute_id: context.institute_id,
-      programme_id: context.programme_id,
-      scheme_id: context.scheme_id,
-      semester_id: context.semester_id,
-      createdCount,
-      updatedCount,
-      errorCount: resolveErrors.length,
-    },
-  });
-  if (auditError) {
-    return NextResponse.json(
-      {
-        error: `Added ${createdCount} and updated ${updatedCount} subjects, but the audit log could not be recorded`,
+  if (createdCount + updatedCount > 0) {
+    const { error: auditError } = await admin.from('audit_logs').insert({
+      actor_user_id: user.id,
+      action: 'bulk_subjects_changed',
+      entity_type: 'subject_offering',
+      metadata: {
+        university_id: context.university_id,
+        institute_id: context.institute_id,
+        programme_id: context.programme_id,
+        scheme_id: context.scheme_id,
+        semester_id: context.semester_id,
+        createdCount,
+        updatedCount,
+        unchangedCount,
+        errorCount: resolveErrors.length,
       },
-      { status: 500 }
-    );
+    });
+    if (auditError) {
+      return NextResponse.json(
+        {
+          error: `Added ${createdCount} and updated ${updatedCount} subjects, but the audit log could not be recorded`,
+        },
+        { status: 500 }
+      );
+    }
   }
 
   return NextResponse.json({
     dryRun: false,
     createdCount,
     updatedCount,
+    unchangedCount,
     errors: resolveErrors.slice(0, 10),
     errorCount: resolveErrors.length,
   });

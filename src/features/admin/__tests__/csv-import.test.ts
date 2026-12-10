@@ -15,6 +15,20 @@ describe('subject update CSV parser', () => {
     expect(result.validRows[0]?.data.subject_name).toBe('Programming in Python, Advanced');
   });
 
+  it('treats code-and-name rows as new subjects without requiring an existing code', () => {
+    const result = parseAndValidateSubjectUpdateCsv([
+      'subject_code,subject_name',
+      'CS-401,Operating Systems',
+      'CS-402,Database Systems',
+    ].join('\n'));
+
+    expect(result.errors).toHaveLength(0);
+    expect(result.validRows).toHaveLength(2);
+    expect(result.validRows[0]?.data.action).toBe('add');
+    expect(result.validRows[0]?.data.current_subject_code).toBeUndefined();
+    expect(result.validRows[1]?.data.action).toBe('add');
+  });
+
   it('accepts BOM, alternate headers, semicolon delimiters, and unrelated legacy columns', () => {
     const csv = [
       '\uFEFFUniversity Slug;Subject Code;Subject Name;Subject Slug',

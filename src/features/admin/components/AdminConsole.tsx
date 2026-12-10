@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { InstitutionManagement } from './InstitutionManagement';
 import type {
   Institute,
   Programme,
@@ -30,10 +31,12 @@ interface CsvImportResult {
   validCount?: number;
   createdCount?: number;
   updatedCount?: number;
+  unchangedCount?: number;
   errorCount?: number;
   errors?: { lineNumber: number; message: string }[];
   preview?: {
     lineNumber: number;
+    willChange: boolean;
     data: {
       action: 'add' | 'update';
       subject_offering_id?: string;
@@ -52,6 +55,14 @@ type CatalogueDeleteKind =
   | 'programme'
   | 'scheme'
   | 'semester';
+
+function slugifyCatalogueName(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
 
 interface AdminConsoleProps {
   isSuperAdmin: boolean;
@@ -87,14 +98,14 @@ export function AdminConsole({
 }: AdminConsoleProps) {
   const router = useRouter();
   const [activePanel, setActivePanel] = useState<
-    'catalogue' | 'access' | 'settings'
-  >('catalogue');
+    'institutions' | 'catalogue' | 'access' | 'settings'
+  >(isSuperAdmin ? 'institutions' : 'catalogue');
   const [catalogueMode, setCatalogueMode] = useState<
-    'edit' | 'create' | 'bulk'
+    'edit' | 'create' | 'bulk' | 'delete'
   >('edit');
-  const [catalogueEditor, setCatalogueEditor] = useState<
-    'subjects' | 'institutes' | 'schemes'
-  >('subjects');
+  const [catalogueEditor, setCatalogueEditor] = useState<'subjects' | 'schemes'>(
+    'subjects'
+  );
 
   // Auto-publish setting state
   const [autoEnabled, setAutoEnabled] = useState(autoPublishSetting.enabled);
@@ -117,8 +128,8 @@ export function AdminConsole({
 
   // Catalogue creation state
   const [catKind, setCatKind] = useState<
-    'university' | 'institute' | 'programme' | 'scheme' | 'semester' | 'subject_offering'
-  >(isSuperAdmin ? 'institute' : 'subject_offering');
+    'programme' | 'scheme' | 'semester' | 'subject_offering'
+  >('subject_offering');
   const [catUnivId, setCatUnivId] = useState(universities[0]?.id ?? '');
   const [catInstId, setCatInstId] = useState(institutes[0]?.id ?? '');
   const [catProgId, setCatProgId] = useState(programmes[0]?.id ?? '');
@@ -127,21 +138,9 @@ export function AdminConsole({
   const [catName, setCatName] = useState('');
   const [catShort, setCatShort] = useState('');
   const [catSlug, setCatSlug] = useState('');
-  const [catCity, setCatCity] = useState('');
   const [catSemNum, setCatSemNum] = useState('3');
   const [catMsg, setCatMsg] = useState<string | null>(null);
 
-  const [editInstituteId, setEditInstituteId] = useState(institutes[0]?.id ?? '');
-  const selectedInstitute = institutes.find((item) => item.id === editInstituteId);
-  const [instituteName, setInstituteName] = useState(selectedInstitute?.name ?? '');
-  const [instituteShortName, setInstituteShortName] = useState(
-    selectedInstitute?.short_name ?? ''
-  );
-  const [instituteSlug, setInstituteSlug] = useState(selectedInstitute?.slug ?? '');
-  const [instituteCity, setInstituteCity] = useState(selectedInstitute?.city ?? '');
-  const [instituteActive, setInstituteActive] = useState(
-    selectedInstitute?.is_active ?? true
-  );
   const [editSubjectId, setEditSubjectId] = useState(subjectOfferings[0]?.id ?? '');
   const selectedSubject = subjectOfferings.find(
     (item) => item.id === editSubjectId
@@ -287,6 +286,7 @@ export function AdminConsole({
   }
   const deleteCandidates = getDeleteCandidates(deleteKind);
   const [csvText, setCsvText] = useState('');
+  const [csvMode, setCsvMode] = useState<'add' | 'update'>('add');
   const [csvReady, setCsvReady] = useState(false);
   const [csvLoading, setCsvLoading] = useState(false);
   const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null);
@@ -363,24 +363,7 @@ export function AdminConsole({
     setCatMsg(null);
 
     let payload: Record<string, unknown>;
-    if (catKind === 'university') {
-      payload = {
-        kind: 'university',
-        name: catName,
-        short_name: catShort,
-        slug: catSlug,
-        city: catCity,
-      };
-    } else if (catKind === 'institute') {
-      payload = {
-        kind: 'institute',
-        university_id: catUnivId,
-        name: catName,
-        short_name: catShort,
-        slug: catSlug,
-        city: catCity,
-      };
-    } else if (catKind === 'programme') {
+    if (catKind === 'programme') {
       payload = {
         kind: 'programme',
         university_id: catUnivId,
@@ -431,20 +414,8 @@ export function AdminConsole({
       setCatName('');
       setCatShort('');
       setCatSlug('');
-      setCatCity('');
       router.refresh();
     }
-  }
-
-  function chooseInstitute(id: string) {
-    const item = institutes.find((institute) => institute.id === id);
-    setEditInstituteId(id);
-    setInstituteName(item?.name ?? '');
-    setInstituteShortName(item?.short_name ?? '');
-    setInstituteSlug(item?.slug ?? '');
-    setInstituteCity(item?.city ?? '');
-    setInstituteActive(item?.is_active ?? true);
-    setEditMsg(null);
   }
 
   function chooseSubject(id: string) {
@@ -557,6 +528,20 @@ export function AdminConsole({
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
+  function downloadAddSubjectsCsvTemplate() {
+    const blob = new Blob(['subject_code,subject_name\n'], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'unipyq-new-subjects.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
   async function deleteCatalogueItem() {
     const item = deleteCandidates.find((candidate) => candidate.id === deleteRecordId);
     if (!item || !window.confirm(`Delete "${item.label}"? This only works if it is unused.`)) {
@@ -629,6 +614,7 @@ export function AdminConsole({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           csv: csvText,
+          mode: csvMode,
           dryRun,
           university_id: bulkUniversityId,
           institute_id:
@@ -671,6 +657,28 @@ export function AdminConsole({
       >
         <button
           type="button"
+          aria-pressed={activePanel === 'institutions'}
+          onClick={() => setActivePanel('institutions')}
+          className={`rounded-xl border p-4 text-left transition ${
+            activePanel === 'institutions'
+              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
+              : 'border-neutral-200 bg-white hover:border-neutral-300'
+          }`}
+        >
+          <span className="block text-sm font-semibold text-neutral-900">
+            {isSuperAdmin ? 'Universities & colleges' : 'Institute settings'}
+          </span>
+          <span className="mt-1 block text-xs text-neutral-600">
+            {isSuperAdmin
+              ? 'Add universities and colleges or update their details'
+              : 'Update the details for your institute'}
+          </span>
+          <span className="mt-3 block text-xs font-medium text-emerald-800">
+            {universities.length} universities · {institutes.length} institutes
+          </span>
+        </button>
+        <button
+          type="button"
           aria-pressed={activePanel === 'catalogue'}
           onClick={() => setActivePanel('catalogue')}
           className={`rounded-xl border p-4 text-left transition ${
@@ -679,11 +687,11 @@ export function AdminConsole({
               : 'border-neutral-200 bg-white hover:border-neutral-300'
           }`}
         >
-          <span className="block text-sm font-semibold text-neutral-900">Catalogue</span>
+          <span className="block text-sm font-semibold text-neutral-900">Academic catalogue</span>
           <span className="mt-1 block text-xs text-neutral-600">
             {isSuperAdmin
-              ? 'Edit and create institutes, subjects, and schemes'
-              : 'Manage subjects and assign schemes for your institute'}
+              ? 'Manage subjects, schemes, programmes, and CSV imports'
+              : 'Manage subjects, schemes, and CSV subject imports'}
           </span>
           <span className="mt-3 block text-xs font-medium text-emerald-800">
             {subjectOfferings.length} subject offerings
@@ -731,6 +739,14 @@ export function AdminConsole({
         )}
       </nav>
 
+      {activePanel === 'institutions' && (
+        <InstitutionManagement
+          isSuperAdmin={isSuperAdmin}
+          universities={universities}
+          institutes={institutes}
+        />
+      )}
+
       {activePanel === 'catalogue' && (
         <div className="space-y-5" role="tabpanel">
           <div
@@ -748,7 +764,7 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Edit existing
+              Edit records
             </button>
             <button
               type="button"
@@ -760,7 +776,7 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Create new
+              Add academic record
             </button>
             <button
               type="button"
@@ -772,199 +788,255 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Bulk subject edits
+              Import subjects (CSV)
             </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                aria-pressed={catalogueMode === 'delete'}
+                onClick={() => setCatalogueMode('delete')}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  catalogueMode === 'delete'
+                    ? 'bg-red-700 text-white'
+                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                }`}
+              >
+                Delete unused records
+              </button>
+            )}
           </div>
 
           {catalogueMode === 'create' && (
             <section className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
               <h2 className="text-lg font-semibold text-neutral-900">
-                {isSuperAdmin ? 'Create a catalogue entry' : 'Add a subject offering'}
+                {isSuperAdmin ? 'Add an academic catalogue record' : 'Add a subject offering'}
               </h2>
               <p className="mt-1 text-xs text-neutral-600">
                 {isSuperAdmin
-                  ? 'Create universities, institutes, programmes, schemes, semesters, or subject offerings.'
+                  ? 'Add a programme, scheme, semester, or subject offering. Universities and colleges have their own setup workflow.'
                   : 'Create a subject offering for an institute you administer.'}
               </p>
 
               <form onSubmit={createCatalogueItem} className="mt-6 space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {isSuperAdmin ? (
-              <select
-                value={catKind}
-                onChange={(e) =>
-                  setCatKind(
-                    e.target.value as
-                      | 'university'
-                      | 'institute'
-                      | 'programme'
-                      | 'scheme'
-                      | 'semester'
-                      | 'subject_offering'
-                  )
-                }
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="university">University</option>
-                <option value="institute">Institute / College</option>
-                <option value="programme">Programme / Course</option>
-                <option value="scheme">Scheme</option>
-                <option value="semester">Semester</option>
-                <option value="subject_offering">Subject Offering</option>
-              </select>
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>What are you adding?</span>
+                <select
+                  value={catKind}
+                  onChange={(e) => {
+                    const kind = e.target.value as typeof catKind;
+                    setCatKind(kind);
+                    if (kind === 'programme' || kind === 'subject_offering') {
+                      setCatSlug(slugifyCatalogueName(catName));
+                    }
+                  }}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="programme">Programme / course</option>
+                  <option value="scheme">Scheme</option>
+                  <option value="semester">Semester</option>
+                  <option value="subject_offering">Subject</option>
+                </select>
+              </label>
             ) : (
               <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-700">
-                Subject offering
+                Add a subject to an institute
               </p>
             )}
 
-            {isSuperAdmin &&
-              catKind !== 'university' &&
+            {(isSuperAdmin || universities.length > 1) &&
               catKind !== 'semester' && (
-              <select
-                value={catUnivId}
-                onChange={(e) => setCatUnivId(e.target.value)}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                {universities.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.short_name}: {u.name}
-                  </option>
-                ))}
-              </select>
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>University</span>
+                <select
+                  value={catUnivId}
+                  onChange={(e) => {
+                    setCatUnivId(e.target.value);
+                    setCatInstId('');
+                  }}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {universities.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.short_name}: {u.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
 
             {catKind === 'subject_offering' && (
-              <select
-                value={catInstId}
-                onChange={(e) => {
-                  const instituteId = e.target.value;
-                  setCatInstId(instituteId);
-                  const institute = institutes.find(
-                    (item) => item.id === instituteId
-                  );
-                  if (institute) setCatUnivId(institute.university_id);
-                }}
-                required={!isSuperAdmin}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                {isSuperAdmin && (
-                  <option value="">University-wide (all institutes)</option>
-                )}
-                {institutes.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.short_name}
-                  </option>
-                ))}
-              </select>
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>College / institute</span>
+                <select
+                  value={catInstId}
+                  onChange={(e) => {
+                    const instituteId = e.target.value;
+                    setCatInstId(instituteId);
+                    const institute = institutes.find(
+                      (item) => item.id === instituteId
+                    );
+                    if (institute) setCatUnivId(institute.university_id);
+                  }}
+                  required={!isSuperAdmin}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {isSuperAdmin && (
+                    <option value="">University-wide (all institutes)</option>
+                  )}
+                  {institutes
+                    .filter((institute) => institute.university_id === catUnivId)
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.short_name}: {i.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
             )}
           </div>
 
           {(catKind === 'semester' || catKind === 'subject_offering') && (
             <div className="grid gap-3 sm:grid-cols-3">
-              <select
-                value={catProgId}
-                onChange={(e) => setCatProgId(e.target.value)}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                {programmes.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.short_name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={catSchemeId}
-                onChange={(e) => setCatSchemeId(e.target.value)}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                {schemes.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.code})
-                  </option>
-                ))}
-              </select>
-              {catKind === 'subject_offering' && (
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>Programme</span>
                 <select
-                  value={catSemId}
-                  onChange={(e) => setCatSemId(e.target.value)}
-                  className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  value={catProgId}
+                  onChange={(e) => {
+                    setCatProgId(e.target.value);
+                    setCatSemId('');
+                  }}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
                 >
-                  {semesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
+                  {programmes
+                    .filter((programme) => programme.university_id === catUnivId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.short_name}: {p.name}
+                      </option>
+                    ))}
                 </select>
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>Scheme</span>
+                <select
+                  value={catSchemeId}
+                  onChange={(e) => {
+                    setCatSchemeId(e.target.value);
+                    setCatSemId('');
+                  }}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {schemes
+                    .filter((scheme) => scheme.university_id === catUnivId)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {catKind === 'subject_offering' && (
+                <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                  <span>Semester</span>
+                  <select
+                    value={catSemId}
+                    onChange={(e) => setCatSemId(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {semesters
+                      .filter(
+                        (semester) =>
+                          semester.programme_id === catProgId &&
+                          semester.scheme_id === catSchemeId
+                      )
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
               )}
             </div>
           )}
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <input
-              type="text"
-              required={catKind !== 'semester'}
-              value={catName}
-              onChange={(e) => setCatName(e.target.value)}
-              placeholder={
-                catKind === 'semester'
-                  ? 'Label (e.g. Semester 4)'
+            <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+              <span>
+                {catKind === 'semester'
+                  ? 'Semester label'
                   : catKind === 'subject_offering'
-                    ? 'Subject Name'
-                    : 'Full Name'
-              }
-              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            />
-            {catKind !== 'semester' && (
+                    ? 'Subject name'
+                    : catKind === 'scheme'
+                      ? 'Scheme name'
+                      : 'Programme name'}
+              </span>
               <input
                 type="text"
-                required
-                value={catShort}
-                onChange={(e) => setCatShort(e.target.value)}
-                placeholder={
-                  catKind === 'subject_offering'
-                    ? 'Code (e.g. PCC-CS305)'
-                    : catKind === 'scheme'
-                      ? 'Code (e.g. 2022)'
-                      : 'Short Name (e.g. JMIT)'
-                }
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                required={catKind !== 'semester'}
+                value={catName}
+                onChange={(e) => {
+                  setCatName(e.target.value);
+                  if (catKind === 'programme' || catKind === 'subject_offering') {
+                    setCatSlug(slugifyCatalogueName(e.target.value));
+                  }
+                }}
+                placeholder={catKind === 'semester' ? 'e.g. Semester 4' : ''}
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
               />
+            </label>
+            {catKind !== 'semester' && (
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>
+                  {catKind === 'subject_offering'
+                    ? 'Subject code'
+                    : catKind === 'scheme'
+                      ? 'Scheme code'
+                      : 'Short name'}
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={catShort}
+                  onChange={(e) => setCatShort(e.target.value)}
+                  placeholder={
+                    catKind === 'subject_offering'
+                      ? 'e.g. PCC-CS305'
+                      : catKind === 'scheme'
+                        ? 'e.g. 2022'
+                        : 'e.g. BTECH-CSE'
+                  }
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </label>
             )}
-            {(catKind === 'university' ||
-              catKind === 'institute' ||
-              catKind === 'programme' ||
-              catKind === 'subject_offering') && (
+            {(catKind === 'programme' || catKind === 'subject_offering') && (
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+              <span>Public URL slug (generated from the name)</span>
               <input
                 type="text"
                 required
                 value={catSlug}
                 onChange={(e) => setCatSlug(e.target.value)}
-                placeholder="slug (e.g. jmit-radaur)"
+                placeholder="Generated from the name"
                 className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
               />
-            )}
-            {(catKind === 'university' || catKind === 'institute') && (
-              <input
-                type="text"
-                value={catCity}
-                onChange={(e) => setCatCity(e.target.value)}
-                placeholder="City (optional)"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
+              </label>
             )}
             {(catKind === 'programme' || catKind === 'semester') && (
-              <input
-                type="number"
-                min={1}
-                max={16}
-                value={catSemNum}
-                onChange={(e) => setCatSemNum(e.target.value)}
-                placeholder={
-                  catKind === 'programme' ? 'Total semesters' : 'Semester #'
-                }
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
+              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                <span>{catKind === 'programme' ? 'Programme length (semesters)' : 'Semester number'}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={16}
+                  value={catSemNum}
+                  onChange={(e) => setCatSemNum(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </label>
             )}
           </div>
 
@@ -985,12 +1057,10 @@ export function AdminConsole({
       {catalogueMode === 'edit' && (
       <section className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
         <h2 className="text-lg font-semibold text-neutral-900">
-          {isSuperAdmin
-            ? 'Edit Institutes, Subjects, and Schemes'
-            : 'Edit Institutes and Subjects'}
+          {isSuperAdmin ? 'Edit academic catalogue' : 'Edit subject offerings'}
         </h2>
         <p className="mt-1 text-xs text-neutral-600">
-          Select an individual record to update its details or availability.
+          Select an individual subject, then update its details or availability.
           Subject name and code changes also update linked uploads.
         </p>
         {editMsg && (
@@ -1017,18 +1087,6 @@ export function AdminConsole({
             >
               Subjects <span className="ml-1 opacity-75">({subjectOfferings.length})</span>
             </button>
-            <button
-              type="button"
-              aria-pressed={catalogueEditor === 'institutes'}
-              onClick={() => setCatalogueEditor('institutes')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                catalogueEditor === 'institutes'
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-              }`}
-            >
-              Institutes <span className="ml-1 opacity-75">({institutes.length})</span>
-            </button>
             {isSuperAdmin && (
               <button
                 type="button"
@@ -1045,89 +1103,6 @@ export function AdminConsole({
             )}
           </div>
           <div className="max-w-5xl">
-          {catalogueEditor === 'institutes' && (
-          <form
-            onSubmit={(e) =>
-              updateCatalogueItem(e, {
-                kind: 'institute',
-                id: editInstituteId,
-                name: instituteName,
-                short_name: instituteShortName,
-                slug: instituteSlug,
-                city: instituteCity || null,
-                is_active: instituteActive,
-              })
-            }
-            className="space-y-3"
-          >
-            <h3 className="font-medium text-neutral-900">Institute settings</h3>
-            <select
-              value={editInstituteId}
-              onChange={(e) => chooseInstitute(e.target.value)}
-              required
-              disabled={institutes.length === 0}
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            >
-              {institutes.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.short_name}: {item.name}
-                  {item.is_active ? '' : ' (inactive)'}
-                </option>
-              ))}
-            </select>
-            <input
-              value={instituteName}
-              onChange={(e) => setInstituteName(e.target.value)}
-              required
-              minLength={2}
-              maxLength={200}
-              placeholder="Institute name"
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                value={instituteShortName}
-                onChange={(e) => setInstituteShortName(e.target.value)}
-                required
-                maxLength={32}
-                placeholder="Short name"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={instituteSlug}
-                onChange={(e) => setInstituteSlug(e.target.value)}
-                required
-                pattern="[a-z0-9-]+"
-                placeholder="Slug"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <input
-              value={instituteCity}
-              onChange={(e) => setInstituteCity(e.target.value)}
-              maxLength={80}
-              placeholder="City (optional)"
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            />
-            <label className="flex items-center gap-2 text-sm text-neutral-700">
-              <input
-                type="checkbox"
-                checked={instituteActive}
-                onChange={(e) => setInstituteActive(e.target.checked)}
-                className="h-4 w-4 accent-emerald-600"
-              />
-              Institute is active and visible
-            </label>
-            <button
-              type="submit"
-              disabled={!editInstituteId || savingCatalogue}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {savingCatalogue ? 'Saving...' : 'Save institute'}
-            </button>
-          </form>
-          )}
-
           {catalogueEditor === 'subjects' && (
           <form
             onSubmit={(e) =>
@@ -1365,15 +1340,28 @@ export function AdminConsole({
             </form>
           )}
 
-          {isSuperAdmin && (
-          <section className="space-y-3 border-t border-neutral-200 pt-5">
-            <div>
-              <h3 className="font-medium text-neutral-900">Delete an unused record</h3>
-              <p className="mt-1 text-xs text-neutral-600">
-                Records connected to uploads, users, or other catalogue entries cannot be deleted. Deactivate those instead.
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[minmax(12rem,0.7fr)_minmax(18rem,1.3fr)_auto]">
+          </div>
+        </div>
+      </section>
+      )}
+      {catalogueMode === 'delete' && isSuperAdmin && (
+        <section className="rounded-2xl border border-red-200 bg-white p-6 sm:p-8">
+          <div className="mb-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-red-700">
+              Superadmin action
+            </p>
+            <h2 className="mt-1 text-lg font-semibold text-neutral-900">
+              Delete an unused catalogue record
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-neutral-600">
+              Choose the record type, then the specific record. Records connected to
+              uploads, users, or other catalogue entries cannot be deleted; deactivate
+              those instead to preserve existing data.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[minmax(12rem,0.7fr)_minmax(18rem,1.3fr)_auto]">
+            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
+              <span>Record type</span>
               <select
                 value={deleteKind}
                 onChange={(event) => {
@@ -1381,21 +1369,22 @@ export function AdminConsole({
                   setDeleteKind(kind);
                   setDeleteRecordId(getDeleteCandidates(kind)[0]?.id ?? '');
                 }}
-                aria-label="Record type to delete"
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5"
               >
-                {isSuperAdmin && <option value="university">University</option>}
-                {isSuperAdmin && <option value="institute">Institute</option>}
-                {isSuperAdmin && <option value="programme">Programme</option>}
-                {isSuperAdmin && <option value="scheme">Scheme</option>}
-                {isSuperAdmin && <option value="semester">Semester</option>}
+                <option value="university">University</option>
+                <option value="institute">College / institute</option>
+                <option value="programme">Programme</option>
+                <option value="scheme">Scheme</option>
+                <option value="semester">Semester</option>
               </select>
+            </label>
+            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
+              <span>Record</span>
               <select
                 value={deleteRecordId}
                 onChange={(event) => setDeleteRecordId(event.target.value)}
-                aria-label="Catalogue record to delete"
                 disabled={!deleteCandidates.length}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm disabled:bg-neutral-100"
+                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 disabled:bg-neutral-100"
               >
                 {deleteCandidates.map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
@@ -1403,34 +1392,77 @@ export function AdminConsole({
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                onClick={deleteCatalogueItem}
-                disabled={!deleteRecordId || deletingCatalogue}
-                className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-              >
-                {deletingCatalogue ? 'Deleting...' : 'Delete'}
-              </button>
-            </div>
-          </section>
-          )}
+            </label>
+            <button
+              type="button"
+              onClick={deleteCatalogueItem}
+              disabled={!deleteRecordId || deletingCatalogue}
+              className="self-end rounded-lg border border-red-300 px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              {deletingCatalogue ? 'Deleting...' : 'Delete record'}
+            </button>
           </div>
-        </div>
-      </section>
+        </section>
       )}
           {catalogueMode === 'bulk' && (
             <section className="space-y-6 rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
               <div>
                 <div>
                   <h2 className="mt-1 text-lg font-semibold text-neutral-900">
-                    Bulk subject edits
+                    Import subjects from CSV
                   </h2>
                   <p className="mt-1 max-w-3xl text-sm text-neutral-600">
-                    Download the current subjects for this catalogue selection, edit only the rows you want,
-                    or append new rows. Subjects not included in the CSV are left alone; CSV imports
-                    never delete or replace the catalogue.
+                    Add a whole subject list at once. Existing subjects are never changed in add mode.
+                    Updating existing subjects is a separate, explicit workflow.
                   </p>
                 </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  aria-pressed={csvMode === 'add'}
+                  onClick={() => {
+                    setCsvMode('add');
+                    setCsvReady(false);
+                    setCsvResult(null);
+                    setCsvError(null);
+                  }}
+                  className={`rounded-xl border p-4 text-left ${
+                    csvMode === 'add'
+                      ? 'border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700'
+                      : 'border-neutral-200 bg-white hover:border-neutral-300'
+                  }`}
+                >
+                  <span className="block text-sm font-semibold text-neutral-900">
+                    Add new subjects
+                  </span>
+                  <span className="mt-1 block text-xs text-neutral-600">
+                    Import many new subject codes and names. No current code or record ID needed.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={csvMode === 'update'}
+                  onClick={() => {
+                    setCsvMode('update');
+                    setCsvReady(false);
+                    setCsvResult(null);
+                    setCsvError(null);
+                  }}
+                  className={`rounded-xl border p-4 text-left ${
+                    csvMode === 'update'
+                      ? 'border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700'
+                      : 'border-neutral-200 bg-white hover:border-neutral-300'
+                  }`}
+                >
+                  <span className="block text-sm font-semibold text-neutral-900">
+                    Update selected existing subjects
+                  </span>
+                  <span className="mt-1 block text-xs text-neutral-600">
+                    Only changed rows are updated; untouched rows are skipped automatically.
+                  </span>
+                </button>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -1545,22 +1577,40 @@ export function AdminConsole({
 
               <div className="flex flex-wrap items-center gap-3 rounded-lg bg-neutral-50 p-4">
                 <p className="text-sm text-neutral-700">
-                  {bulkOfferings.length} subject{bulkOfferings.length === 1 ? '' : 's'} in this selection.
+                  {bulkOfferings.length} existing subject{bulkOfferings.length === 1 ? '' : 's'} in this selection.
                 </p>
-                <button
-                  type="button"
-                  onClick={downloadSubjectsCsv}
-                  disabled={!bulkOfferings.length}
-                  className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
-                >
-                  Download these subjects as CSV
-                </button>
-                <p className="w-full text-xs text-neutral-600">
-                  Existing rows are marked <code>update</code>; keep their prefilled record ID unchanged.
-                  To add a subject, append a row with <code>action=add</code>, leave the ID and current
-                  code blank, and fill in the new code and name. The subject URL slug is generated automatically.
-                  Example: <code>add,,,CS-401,Operating Systems</code>. Rows not in the file stay unchanged.
-                </p>
+                {csvMode === 'add' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={downloadAddSubjectsCsvTemplate}
+                      className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
+                    >
+                      Download blank add template
+                    </button>
+                    <p className="w-full text-xs text-neutral-600">
+                      Use two columns: <code>subject_code,subject_name</code>. Example:
+                      <code> CS-401,Operating Systems</code>. Each row adds one subject;
+                      URL slugs are generated automatically. Existing rows are not touched.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={downloadSubjectsCsv}
+                      disabled={!bulkOfferings.length}
+                      className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
+                    >
+                      Download existing subjects to update
+                    </button>
+                    <p className="w-full text-xs text-neutral-600">
+                      Edit only the rows you want to change in the downloaded file. Keep each row&apos;s
+                      record ID or current code so the importer can find the exact existing subject.
+                      Subjects omitted from the file are unchanged.
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -1598,7 +1648,10 @@ export function AdminConsole({
                   spellCheck={false}
                 />
                 <p className="text-xs text-neutral-500">
-                  The downloaded CSV includes its headers. Headerless rows in current code, new code, name order are accepted, as are older files with subject_code and subject_name columns. Other columns are ignored; an old subject_slug can identify a row when no current code is included. Subject names must be 160 characters or fewer.
+                  {csvMode === 'add'
+                    ? 'A header row is optional. Add one subject per row with its code and name. Do not include an existing code or record ID.'
+                    : 'Use the downloaded file so each row has an existing record ID or current subject code. Only rows you edit will be changed; unchanged rows are skipped automatically.'}{' '}
+                  Subject codes must be 2–40 characters and names 2–160 characters.
                 </p>
               </div>
 
@@ -1606,18 +1659,27 @@ export function AdminConsole({
                 <button
                   type="button"
                   onClick={() => runCsvImport(true)}
-                  disabled={!bulkContextReady || !bulkOfferings.length || csvLoading}
+                  disabled={
+                    !bulkContextReady ||
+                    (csvMode === 'update' && !bulkOfferings.length) ||
+                    csvLoading
+                  }
                   className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
                 >
-                  {csvLoading ? 'Checking...' : '1. Check CSV'}
+                  {csvLoading ? 'Checking...' : `1. Check ${csvMode === 'add' ? 'additions' : 'updates'}`}
                 </button>
                 <button
                   type="button"
                   onClick={() => runCsvImport(false)}
-                  disabled={!csvReady || !bulkContextReady || csvLoading}
+                  disabled={
+                    !csvReady ||
+                    !bulkContextReady ||
+                    (csvMode === 'update' && !bulkOfferings.length) ||
+                    csvLoading
+                  }
                   className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  2. Apply checked edits
+                  {`2. Apply ${csvMode === 'add' ? 'additions' : 'updates'}`}
                 </button>
                 {csvReady && (
                   <span className="text-sm text-emerald-700" role="status">
@@ -1637,8 +1699,10 @@ export function AdminConsole({
                     {csvResult.dryRun
                       ? csvResult.errors?.length
                         ? 'Please fix the listed CSV issues and check again. No changes were made.'
-                        : `${csvResult.validCount ?? 0} CSV rows are ready. No changes have been made yet.`
-                      : `${csvResult.createdCount ?? 0} subjects added and ${csvResult.updatedCount ?? 0} updated.`}
+                        : `${csvResult.validCount ?? 0} subjects will be ${csvMode === 'add' ? 'added' : 'updated'}; ${csvResult.unchangedCount ?? 0} unchanged rows will be skipped. No changes have been made yet.`
+                      : csvMode === 'add'
+                        ? `${csvResult.createdCount ?? 0} subjects added.`
+                        : `${csvResult.updatedCount ?? 0} subjects updated; ${csvResult.unchangedCount ?? 0} unchanged rows skipped.`}
                   </p>
                   {!!csvResult.errors?.length && (
                     <div className="space-y-2">
@@ -1665,6 +1729,7 @@ export function AdminConsole({
                             <th className="py-2 pr-3">Current subject</th>
                             <th className="py-2 pr-3">New code</th>
                             <th className="py-2">New name</th>
+                            <th className="py-2 pl-3">Result</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1678,6 +1743,13 @@ export function AdminConsole({
                               </td>
                               <td className="py-2 pr-3">{row.data.subject_code}</td>
                               <td className="py-2">{row.data.subject_name}</td>
+                              <td className="py-2 pl-3">
+                                {row.willChange
+                                  ? csvMode === 'add'
+                                    ? 'Will add'
+                                    : 'Will update'
+                                  : 'No change - skipped'}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -1693,21 +1765,25 @@ export function AdminConsole({
 
       {/* 2. Role Management */}
       {activePanel === 'access' && (
-      <section
-        role="tabpanel"
-        className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8"
-      >
-        <h2 className="text-lg font-semibold text-neutral-900">
-          {isSuperAdmin
-            ? 'Manage CRs, moderators, and administrators'
-            : 'Manage CRs for your institute'}
-        </h2>
+      <div role="tabpanel" className="space-y-5">
+        <header>
+          <h2 className="text-xl font-semibold text-neutral-900">Users &amp; access</h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            {isSuperAdmin
+              ? 'Assign student representatives, institute administrators, moderators, and superadmins.'
+              : 'Assign and manage CR roles within your institute.'}
+          </p>
+        </header>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <section className="rounded-2xl border border-neutral-200 bg-white p-6">
+        <h3 className="text-lg font-semibold text-neutral-900">Assign a role</h3>
         <form onSubmit={assignRole} className="mt-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             {users.length > 0 ? (
               <div className="space-y-2 sm:col-span-2">
                 <input
                   type="search"
+                  aria-label="Find a user by email or UUID"
                   value={userSearch}
                   onChange={(e) => {
                     const value = e.target.value;
@@ -1728,6 +1804,7 @@ export function AdminConsole({
                   <select
                     value={targetUserId}
                     required
+                    aria-label="User to assign"
                     onChange={(e) => setTargetUserId(e.target.value)}
                     className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
                   >
@@ -1756,6 +1833,7 @@ export function AdminConsole({
 
             <select
               value={roleType}
+              aria-label="Role to assign"
               onChange={(e) => setRoleType(e.target.value as typeof roleType)}
               className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
             >
@@ -1774,6 +1852,7 @@ export function AdminConsole({
             <div className="grid gap-3 sm:grid-cols-3">
               <select
                 value={roleInstituteId}
+                aria-label="Institute scope"
                 onChange={(e) => setRoleInstituteId(e.target.value)}
                 required={roleType === 'institute_admin' || !isSuperAdmin}
                 className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
@@ -1791,6 +1870,7 @@ export function AdminConsole({
                 <>
                   <select
                     value={roleProgrammeId}
+                    aria-label="Programme scope"
                     onChange={(e) => setRoleProgrammeId(e.target.value)}
                     className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
                   >
@@ -1803,6 +1883,7 @@ export function AdminConsole({
                   </select>
                   <input
                     type="number"
+                    aria-label="Semester scope"
                     min={1}
                     max={16}
                     value={semesterNumber}
@@ -1833,7 +1914,11 @@ export function AdminConsole({
             )}
           </div>
         </form>
-
+        </section>
+        <section className="rounded-2xl border border-neutral-200 bg-white p-6">
+        <h3 className="text-lg font-semibold text-neutral-900">
+          Active assignments <span className="text-neutral-500">({activeRoles.length})</span>
+        </h3>
         <div className="mt-4 space-y-2">
           {activeRoles.map((r) => {
             const matchedUser = users.find((u) => u.id === r.user_id);
@@ -1872,7 +1957,9 @@ export function AdminConsole({
             );
           })}
         </div>
-      </section>
+        </section>
+        </div>
+      </div>
       )}
 
       {isSuperAdmin && activePanel === 'settings' && (

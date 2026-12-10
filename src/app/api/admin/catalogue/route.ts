@@ -65,6 +65,16 @@ const cataloguePayloadSchema = z.discriminatedUnion('kind', [
 
 const catalogueUpdateSchema = z.discriminatedUnion('kind', [
   z.object({
+    kind: z.literal('university'),
+    id: z.string().uuid(),
+    name: z.string().trim().min(2).max(160),
+    short_name: z.string().trim().min(1).max(32),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    city: z.string().trim().max(80).nullable(),
+    state: z.string().trim().max(80).nullable(),
+    is_active: z.boolean(),
+  }),
+  z.object({
     kind: z.literal('institute'),
     id: z.string().uuid(),
     name: z.string().trim().min(2).max(200),
@@ -364,11 +374,16 @@ export async function PATCH(request: Request) {
 
   const { kind, id, ...values } = parsed.data;
   const table =
-    kind === 'institute'
-      ? 'institutes'
-      : kind === 'scheme'
-        ? 'schemes'
-        : 'subject_offerings';
+    kind === 'university'
+      ? 'universities'
+      : kind === 'institute'
+        ? 'institutes'
+        : kind === 'scheme'
+          ? 'schemes'
+          : 'subject_offerings';
+  if (kind === 'university' && !isSuperAdmin) {
+    return NextResponse.json({ error: 'Only Superadmins may edit universities' }, { status: 403 });
+  }
   if (kind === 'institute' && !isSuperAdmin && !instituteIds.includes(id)) {
     return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
   }

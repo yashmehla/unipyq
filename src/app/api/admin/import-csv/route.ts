@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   }
 
   const csvResult = parseAndValidateCatalogueCsv(parsed.data.csv);
-  if (csvResult.errors.length > 0 || parsed.data.dryRun) {
+  if (csvResult.errors.length > 0) {
     return NextResponse.json({
       dryRun: true,
       validCount: csvResult.validRows.length,
@@ -56,17 +56,32 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  let insertedCount = 0;
+  const resolvedRows: {
+    lineNumber: number;
+    data: (typeof csvResult.validRows)[number]['data'];
+    universityId: string;
+    instituteId: string | null;
+    programmeId: string;
+    schemeId: string;
+    semesterId: string;
+  }[] = [];
   const resolveErrors: { lineNumber: number; message: string }[] = [];
 
   for (const row of csvResult.validRows) {
     const d = row.data;
-    const { data: univ } = await admin
+    const { data: univ, error: universityError } = await admin
       .from('universities')
       .select('id')
       .eq('slug', d.university_slug)
       .maybeSingle();
 
+    if (universityError) {
+      resolveErrors.push({
+        lineNumber: row.lineNumber,
+        message: `Could not look up university: ${universityError.message}`,
+      });
+      continue;
+    }
     if (!univ) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
@@ -77,12 +92,19 @@ export async function POST(request: Request) {
 
     let instituteId: string | null = null;
     if (d.institute_slug) {
-      const { data: inst } = await admin
+      const { data: inst, error: instituteError } = await admin
         .from('institutes')
         .select('id')
         .eq('university_id', univ.id)
         .eq('slug', d.institute_slug)
         .maybeSingle();
+      if (instituteError) {
+        resolveErrors.push({
+          lineNumber: row.lineNumber,
+          message: `Could not look up institute: ${instituteError.message}`,
+        });
+        continue;
+      }
       if (!inst) {
         resolveErrors.push({
           lineNumber: row.lineNumber,
@@ -93,7 +115,10 @@ export async function POST(request: Request) {
       instituteId = inst.id as string;
     }
 
-    const [{ data: prog }, { data: scheme }] = await Promise.all([
+    const [
+      { data: prog, error: programmeError },
+      { data: scheme, error: schemeError },
+    ] = await Promise.all([
       admin
         .from('programmes')
         .select('id')
@@ -108,15 +133,26 @@ export async function POST(request: Request) {
         .maybeSingle(),
     ]);
 
+    if (programmeError || schemeError) {
+      resolveErrors.push({
+        lineNumber: row.lineNumber,
+        message: `Could not look up programme or scheme: ${
+          programmeError?.message ?? schemeError?.message
+        }`,
+      });
+      continue;
+    }
     if (!prog || !scheme) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: 'Unknown programme_slug or scheme_code',
+        message: !prog
+          ? `Unknown programme_slug: ${d.programme_slug}`
+          : `Unknown scheme_code: ${d.scheme_code}`,
       });
       continue;
     }
 
-    const { data: sem } = await admin
+    const { data: sem, error: semesterError } = await admin
       .from('semesters')
       .select('id')
       .eq('programme_id', prog.id)
@@ -124,24 +160,56 @@ export async function POST(request: Request) {
       .eq('number', d.semester_number)
       .maybeSingle();
 
+    if (semesterError) {
+      resolveErrors.push({
+        lineNumber: row.lineNumber,
+        message: `Could not look up semester: ${semesterError.message}`,
+      });
+      continue;
+    }
     if (!sem) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: `Semester ${d.semester_number} not found for programme/scheme`,
+        message: `Semester ${d.semester_number} not found for ${d.programme_slug} and scheme ${d.scheme_code}`,
       });
       continue;
     }
 
+    resolvedRows.push({
+      lineNumber: row.lineNumber,
+      data: d,
+      universityId: univ.id,
+      instituteId,
+      programmeId: prog.id,
+      schemeId: scheme.id,
+      semesterId: sem.id,
+    });
+  }
+
+  if (parsed.data.dryRun || resolveErrors.length > 0) {
+    return NextResponse.json({
+      dryRun: true,
+      validCount: resolvedRows.length,
+      errors: resolveErrors,
+      preview: resolvedRows.slice(0, 10).map(({ lineNumber, data }) => ({
+        lineNumber,
+        data,
+      })),
+    });
+  }
+
+  let insertedCount = 0;
+  for (const row of resolvedRows) {
     const { error } = await admin.from('subject_offerings').upsert(
       {
-        university_id: univ.id,
-        institute_id: instituteId,
-        programme_id: prog.id,
-        scheme_id: scheme.id,
-        semester_id: sem.id,
-        subject_code: d.subject_code,
-        subject_name: d.subject_name,
-        slug: d.subject_slug,
+        university_id: row.universityId,
+        institute_id: row.instituteId,
+        programme_id: row.programmeId,
+        scheme_id: row.schemeId,
+        semester_id: row.semesterId,
+        subject_code: row.data.subject_code,
+        subject_name: row.data.subject_name,
+        slug: row.data.subject_slug,
       },
       { onConflict: 'semester_id,slug' }
     );

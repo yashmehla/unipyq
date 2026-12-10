@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type {
   Institute,
@@ -28,25 +28,26 @@ interface AdminUserSummary {
 interface CsvImportResult {
   dryRun?: boolean;
   validCount?: number;
-  insertedCount?: number;
+  updatedCount?: number;
   errors?: { lineNumber: number; message: string }[];
   preview?: {
     lineNumber: number;
     data: {
+      current_subject_code: string;
       subject_code: string;
       subject_name: string;
-      university_slug: string;
-      institute_slug: string;
-      programme_slug: string;
-      scheme_code: string;
-      semester_number: number;
     };
   }[];
   error?: string;
 }
 
-const CSV_TEMPLATE =
-  'university_slug,institute_slug,programme_slug,scheme_code,semester_number,subject_code,subject_name,subject_slug\n';
+type CatalogueDeleteKind =
+  | 'university'
+  | 'institute'
+  | 'programme'
+  | 'scheme'
+  | 'semester'
+  | 'subject_offering';
 
 interface AdminConsoleProps {
   isSuperAdmin: boolean;
@@ -177,11 +178,102 @@ export function AdminConsole({
   );
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [savingCatalogue, setSavingCatalogue] = useState(false);
+  const [deleteKind, setDeleteKind] = useState<CatalogueDeleteKind>('subject_offering');
+  const [deleteRecordId, setDeleteRecordId] = useState(subjectOfferings[0]?.id ?? '');
+  const [deletingCatalogue, setDeletingCatalogue] = useState(false);
 
-  // CSV import state
-  const [csvText, setCsvText] = useState(
-    CSV_TEMPLATE
+  // Context-scoped bulk subject edit state
+  const initialBulkSubject = subjectOfferings[0];
+  const initialBulkUniversityId =
+    initialBulkSubject?.university_id ??
+    institutes[0]?.university_id ??
+    universities[0]?.id ??
+    '';
+  const initialBulkProgrammeId =
+    initialBulkSubject?.programme_id ??
+    programmes.find((item) => item.university_id === initialBulkUniversityId)?.id ??
+    '';
+  const initialBulkSchemeId =
+    initialBulkSubject?.scheme_id ??
+    schemes.find((item) => item.university_id === initialBulkUniversityId)?.id ??
+    '';
+  const csvFileInputRef = useRef<HTMLInputElement>(null);
+  const [bulkUniversityId, setBulkUniversityId] = useState(
+    initialBulkUniversityId
   );
+  const [bulkInstituteId, setBulkInstituteId] = useState(
+    initialBulkSubject?.institute_id ??
+      institutes.find((item) => item.university_id === initialBulkUniversityId)?.id ??
+      (isSuperAdmin ? 'university-wide' : '')
+  );
+  const [bulkProgrammeId, setBulkProgrammeId] = useState(
+    initialBulkProgrammeId
+  );
+  const [bulkSchemeId, setBulkSchemeId] = useState(
+    initialBulkSchemeId
+  );
+  const [bulkSemesterId, setBulkSemesterId] = useState(
+    initialBulkSubject?.semester_id ??
+      semesters.find(
+        (item) =>
+          item.programme_id === initialBulkProgrammeId &&
+          item.scheme_id === initialBulkSchemeId
+      )?.id ??
+      ''
+  );
+  const bulkInstitutes = institutes.filter(
+    (institute) => institute.university_id === bulkUniversityId
+  );
+  const bulkProgrammes = programmes.filter(
+    (programme) => programme.university_id === bulkUniversityId
+  );
+  const bulkSchemes = schemes.filter(
+    (scheme) => scheme.university_id === bulkUniversityId
+  );
+  const bulkSemesters = semesters.filter(
+    (semester) =>
+      semester.programme_id === bulkProgrammeId &&
+      semester.scheme_id === bulkSchemeId
+  );
+  const bulkOfferings = subjectOfferings.filter(
+    (offering) =>
+      offering.university_id === bulkUniversityId &&
+      offering.institute_id ===
+        (bulkInstituteId === 'university-wide' ? null : bulkInstituteId) &&
+      offering.programme_id === bulkProgrammeId &&
+      offering.scheme_id === bulkSchemeId &&
+      offering.semester_id === bulkSemesterId
+  );
+  const bulkContextReady = Boolean(
+    bulkUniversityId &&
+      bulkInstituteId &&
+      bulkProgrammeId &&
+      bulkSchemeId &&
+      bulkSemesterId
+  );
+  function getDeleteCandidates(kind: CatalogueDeleteKind) {
+    if (kind === 'university') {
+      return universities.map((item) => ({ id: item.id, label: `${item.short_name}: ${item.name}` }));
+    }
+    if (kind === 'institute') {
+      return institutes.map((item) => ({ id: item.id, label: `${item.short_name}: ${item.name}` }));
+    }
+    if (kind === 'programme') {
+      return programmes.map((item) => ({ id: item.id, label: `${item.short_name}: ${item.name}` }));
+    }
+    if (kind === 'scheme') {
+      return schemes.map((item) => ({ id: item.id, label: `${item.name} (${item.code})` }));
+    }
+    if (kind === 'semester') {
+      return semesters.map((item) => ({ id: item.id, label: item.label }));
+    }
+    return subjectOfferings.map((item) => ({
+      id: item.id,
+      label: `${item.subject_code}: ${item.subject_name} · ${item.programme?.short_name ?? 'Program'} · ${item.semester?.label ?? 'Semester'} · ${item.institute?.short_name ?? 'University-wide'}`,
+    }));
+  }
+  const deleteCandidates = getDeleteCandidates(deleteKind);
+  const [csvText, setCsvText] = useState('');
   const [csvReady, setCsvReady] = useState(false);
   const [csvLoading, setCsvLoading] = useState(false);
   const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null);
@@ -407,18 +499,6 @@ export function AdminConsole({
     }
   }
 
-  function downloadCsvTemplate() {
-    const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'unipyq-catalogue-template.csv';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  }
-
   async function loadCsvFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -432,6 +512,65 @@ export function AdminConsole({
     }
   }
 
+  function resetCsvReview() {
+    setCsvText('');
+    if (csvFileInputRef.current) csvFileInputRef.current.value = '';
+    setCsvReady(false);
+    setCsvResult(null);
+    setCsvError(null);
+  }
+
+  function downloadSubjectsCsv() {
+    const escapeCsv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const rows = [
+      ['current_subject_code', 'subject_code', 'subject_name'],
+      ...bulkOfferings.map((item) => [
+        item.subject_code,
+        item.subject_code,
+        item.subject_name,
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(escapeCsv).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'unipyq-subject-updates.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  async function deleteCatalogueItem() {
+    const item = deleteCandidates.find((candidate) => candidate.id === deleteRecordId);
+    if (!item || !window.confirm(`Delete "${item.label}"? This only works if it is unused.`)) {
+      return;
+    }
+
+    setEditMsg(null);
+    setDeletingCatalogue(true);
+    try {
+      const res = await fetch('/api/admin/catalogue', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: deleteKind, id: deleteRecordId }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setEditMsg(json.error ?? 'Could not delete the catalogue record.');
+        return;
+      }
+      setEditMsg('Catalogue record deleted.');
+      setDeleteRecordId('');
+      router.refresh();
+    } catch {
+      setEditMsg('Network error while deleting the catalogue record.');
+    } finally {
+      setDeletingCatalogue(false);
+    }
+  }
+
   async function runCsvImport(dryRun: boolean) {
     setCsvLoading(true);
     setCsvError(null);
@@ -441,7 +580,16 @@ export function AdminConsole({
       const res = await fetch('/api/admin/import-csv', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csv: csvText, dryRun }),
+        body: JSON.stringify({
+          csv: csvText,
+          dryRun,
+          university_id: bulkUniversityId,
+          institute_id:
+            bulkInstituteId === 'university-wide' ? null : bulkInstituteId || null,
+          programme_id: bulkProgrammeId,
+          scheme_id: bulkSchemeId,
+          semester_id: bulkSemesterId,
+        }),
       });
       const json = (await res.json()) as CsvImportResult;
       if (!res.ok) {
@@ -567,20 +715,18 @@ export function AdminConsole({
             >
               Create new
             </button>
-            {isSuperAdmin && (
-              <button
-                type="button"
-                aria-pressed={catalogueMode === 'bulk'}
-                onClick={() => setCatalogueMode('bulk')}
-                className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                  catalogueMode === 'bulk'
-                    ? 'bg-neutral-900 text-white'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                Bulk import <span className="opacity-75">(advanced)</span>
-              </button>
-            )}
+            <button
+              type="button"
+              aria-pressed={catalogueMode === 'bulk'}
+              onClick={() => setCatalogueMode('bulk')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                catalogueMode === 'bulk'
+                  ? 'bg-neutral-900 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              Bulk subject edits
+            </button>
           </div>
 
           {catalogueMode === 'create' && (
@@ -798,7 +944,7 @@ export function AdminConsole({
         </h2>
         <p className="mt-1 text-xs text-neutral-600">
           Select an individual record to update its details or availability.
-          Existing resources keep the subject and scheme details they were submitted with.
+          Subject name and code changes also update linked uploads.
         </p>
         {editMsg && (
           <p className="mt-3 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-700" role="status">
@@ -1132,83 +1278,199 @@ export function AdminConsole({
               </button>
             </form>
           )}
+
+          <section className="space-y-3 border-t border-neutral-200 pt-5">
+            <div>
+              <h3 className="font-medium text-neutral-900">Delete an unused record</h3>
+              <p className="mt-1 text-xs text-neutral-600">
+                Records connected to uploads, users, or other catalogue entries cannot be deleted. Deactivate those instead.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(12rem,0.7fr)_minmax(18rem,1.3fr)_auto]">
+              <select
+                value={deleteKind}
+                onChange={(event) => {
+                  const kind = event.target.value as CatalogueDeleteKind;
+                  setDeleteKind(kind);
+                  setDeleteRecordId(getDeleteCandidates(kind)[0]?.id ?? '');
+                }}
+                aria-label="Record type to delete"
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {isSuperAdmin && <option value="university">University</option>}
+                {isSuperAdmin && <option value="institute">Institute</option>}
+                {isSuperAdmin && <option value="programme">Programme</option>}
+                {isSuperAdmin && <option value="scheme">Scheme</option>}
+                {isSuperAdmin && <option value="semester">Semester</option>}
+                <option value="subject_offering">Subject</option>
+              </select>
+              <select
+                value={deleteRecordId}
+                onChange={(event) => setDeleteRecordId(event.target.value)}
+                aria-label="Catalogue record to delete"
+                disabled={!deleteCandidates.length}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm disabled:bg-neutral-100"
+              >
+                {deleteCandidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={deleteCatalogueItem}
+                disabled={!deleteRecordId || deletingCatalogue}
+                className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                {deletingCatalogue ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </section>
           </div>
         </div>
       </section>
       )}
-          {isSuperAdmin && catalogueMode === 'bulk' && (
+          {catalogueMode === 'bulk' && (
             <section className="space-y-6 rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
-              <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
-                    Advanced tool
-                  </p>
                   <h2 className="mt-1 text-lg font-semibold text-neutral-900">
-                    Bulk subject import
+                    Bulk subject edits
                   </h2>
                   <p className="mt-1 max-w-3xl text-sm text-neutral-600">
-                    Use this when adding or updating many subjects at once. For
-                    individual changes, use Edit existing or Create new. Fill
-                    the template in a spreadsheet and export it as a CSV file.
+                    Choose the catalogue location first, then download its current subjects.
+                    Edit the new code or name in the CSV; the current code identifies each
+                    subject to update.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={downloadCsvTemplate}
-                  className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
-                >
-                  Download blank CSV template
-                </button>
               </div>
 
-              <div className="rounded-lg bg-neutral-50 p-4">
-                <h3 className="text-sm font-semibold text-neutral-900">
-                  What do these columns mean?
-                </h3>
-                <p className="mt-1 text-sm text-neutral-600">
-                  A slug is the short URL identifier, not the full web address.
-                  For example, in a link containing
-                  {' '}
-                  <code className="rounded bg-white px-1 py-0.5">kurukshetra-university</code>,
-                  that text is the university slug.
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <label className="space-y-1 text-xs font-medium text-neutral-700">
+                  <span>University</span>
+                  <select
+                    value={bulkUniversityId}
+                    onChange={(event) => {
+                      const universityId = event.target.value;
+                      const nextInstitute = institutes.find((item) => item.university_id === universityId);
+                      const nextProgramme = programmes.find((item) => item.university_id === universityId);
+                      const nextScheme = schemes.find((item) => item.university_id === universityId);
+                      setBulkUniversityId(universityId);
+                      setBulkInstituteId(nextInstitute?.id ?? (isSuperAdmin ? 'university-wide' : ''));
+                      setBulkProgrammeId(nextProgramme?.id ?? '');
+                      setBulkSchemeId(nextScheme?.id ?? '');
+                      setBulkSemesterId(
+                        semesters.find(
+                          (item) =>
+                            item.programme_id === nextProgramme?.id &&
+                            item.scheme_id === nextScheme?.id
+                        )?.id ?? ''
+                      );
+                      resetCsvReview();
+                    }}
+                    required
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {universities.map((item) => (
+                      <option key={item.id} value={item.id}>{item.short_name}: {item.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Institute</span>
+                  <select
+                    value={bulkInstituteId}
+                    onChange={(event) => {
+                      setBulkInstituteId(event.target.value);
+                      resetCsvReview();
+                    }}
+                    required
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {isSuperAdmin && <option value="university-wide">University-wide</option>}
+                    {bulkInstitutes.map((item) => (
+                      <option key={item.id} value={item.id}>{item.short_name}: {item.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Programme</span>
+                  <select
+                    value={bulkProgrammeId}
+                    onChange={(event) => {
+                      const programmeId = event.target.value;
+                      setBulkProgrammeId(programmeId);
+                      setBulkSemesterId(
+                        semesters.find(
+                          (item) => item.programme_id === programmeId && item.scheme_id === bulkSchemeId
+                        )?.id ?? ''
+                      );
+                      resetCsvReview();
+                    }}
+                    required
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {bulkProgrammes.map((item) => (
+                      <option key={item.id} value={item.id}>{item.short_name}: {item.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Scheme</span>
+                  <select
+                    value={bulkSchemeId}
+                    onChange={(event) => {
+                      const schemeId = event.target.value;
+                      setBulkSchemeId(schemeId);
+                      setBulkSemesterId(
+                        semesters.find(
+                          (item) => item.programme_id === bulkProgrammeId && item.scheme_id === schemeId
+                        )?.id ?? ''
+                      );
+                      resetCsvReview();
+                    }}
+                    required
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {bulkSchemes.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name} ({item.code})</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Semester</span>
+                  <select
+                    value={bulkSemesterId}
+                    onChange={(event) => {
+                      setBulkSemesterId(event.target.value);
+                      resetCsvReview();
+                    }}
+                    required
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {bulkSemesters.map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-neutral-50 p-4">
+                <p className="text-sm text-neutral-700">
+                  {bulkOfferings.length} subject{bulkOfferings.length === 1 ? '' : 's'} in this selection.
                 </p>
-                <dl className="mt-4 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="font-medium text-neutral-900">university_slug</dt>
-                    <dd className="text-neutral-600">University URL identifier, e.g. kurukshetra-university.</dd>
-                  </div>
-                  <div>
-                    <dt className="font-medium text-neutral-900">institute_slug</dt>
-                    <dd className="text-neutral-600">Campus URL identifier, e.g. jmit-radaur; leave blank for university-wide.</dd>
-                  </div>
-                  <div>
-                    <dt className="font-medium text-neutral-900">programme_slug</dt>
-                    <dd className="text-neutral-600">Course URL identifier, e.g. btech-cse.</dd>
-                  </div>
-                  <div>
-                    <dt className="font-medium text-neutral-900">scheme_code</dt>
-                    <dd className="text-neutral-600">The scheme code already in your catalogue, e.g. 2022.</dd>
-                  </div>
-                  <div>
-                    <dt className="font-medium text-neutral-900">semester_number</dt>
-                    <dd className="text-neutral-600">A number from 1 to 16 for that programme and scheme.</dd>
-                  </div>
-                  <div>
-                    <dt className="font-medium text-neutral-900">subject_code / subject_name</dt>
-                    <dd className="text-neutral-600">The official subject code and the name students should see.</dd>
-                  </div>
-                  <div>
-                    <dt className="font-medium text-neutral-900">subject_slug</dt>
-                    <dd className="text-neutral-600">A unique lowercase URL identifier within the semester, using letters, numbers, and hyphens.</dd>
-                  </div>
-                </dl>
-                <p className="mt-4 text-sm text-neutral-600">
-                  Example row:
-                  {' '}
-                  <code className="break-all rounded bg-white px-1 py-0.5 text-xs">
-                    kurukshetra-university,jmit-radaur,btech-cse,2022,3,PCC-CS305,Programming in Python,pcc-cs305-python
-                  </code>
-                  . Replace these values with records from your own catalogue.
+                <button
+                  type="button"
+                  onClick={downloadSubjectsCsv}
+                  disabled={!bulkOfferings.length}
+                  className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
+                >
+                  Download these subjects as CSV
+                </button>
+                <p className="w-full text-xs text-neutral-600">
+                  Keep <code>current_subject_code</code> unchanged to identify the existing subject.
+                  Edit <code>subject_code</code> and/or <code>subject_name</code> as needed.
                 </p>
               </div>
 
@@ -1221,6 +1483,7 @@ export function AdminConsole({
                 </label>
                 <input
                   id="catalogue-csv-file"
+                  ref={csvFileInputRef}
                   type="file"
                   accept=".csv,text/csv"
                   onChange={loadCsvFile}
@@ -1246,8 +1509,7 @@ export function AdminConsole({
                   spellCheck={false}
                 />
                 <p className="text-xs text-neutral-500">
-                  Matching semester and subject URL identifiers update existing
-                  subjects; new combinations are added.
+                  Only subjects in the selected university, institute, programme, scheme, and semester can be changed.
                 </p>
               </div>
 
@@ -1255,7 +1517,7 @@ export function AdminConsole({
                 <button
                   type="button"
                   onClick={() => runCsvImport(true)}
-                  disabled={csvLoading}
+                  disabled={!bulkContextReady || !bulkOfferings.length || csvLoading}
                   className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
                 >
                   {csvLoading ? 'Checking...' : '1. Check CSV'}
@@ -1263,10 +1525,10 @@ export function AdminConsole({
                 <button
                   type="button"
                   onClick={() => runCsvImport(false)}
-                  disabled={!csvReady || csvLoading}
+                  disabled={!csvReady || !bulkContextReady || csvLoading}
                   className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  2. Import checked rows
+                  2. Apply checked edits
                 </button>
                 {csvReady && (
                   <span className="text-sm text-emerald-700" role="status">
@@ -1285,7 +1547,7 @@ export function AdminConsole({
                   <p className="text-sm font-medium text-neutral-900">
                     {csvResult.dryRun
                       ? `${csvResult.validCount ?? 0} rows checked. No data has been changed.`
-                      : `${csvResult.insertedCount ?? 0} subjects added or updated.`}
+                      : `${csvResult.updatedCount ?? 0} subjects updated.`}
                   </p>
                   {!!csvResult.errors?.length && (
                     <ul className="list-inside list-disc space-y-1 text-sm text-red-700">
@@ -1298,24 +1560,20 @@ export function AdminConsole({
                   )}
                   {!!csvResult.preview?.length && (
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[36rem] text-left text-xs">
+                      <table className="w-full min-w-[28rem] text-left text-xs">
                         <thead className="text-neutral-500">
                           <tr>
-                            <th className="py-2 pr-3">Subject</th>
-                            <th className="py-2 pr-3">Programme</th>
-                            <th className="py-2 pr-3">Scheme</th>
-                            <th className="py-2 pr-3">Semester</th>
-                            <th className="py-2">Institute</th>
+                            <th className="py-2 pr-3">Current code</th>
+                            <th className="py-2 pr-3">New code</th>
+                            <th className="py-2">New name</th>
                           </tr>
                         </thead>
                         <tbody>
                           {csvResult.preview.map((row) => (
                             <tr key={row.lineNumber} className="border-t border-neutral-200">
-                              <td className="py-2 pr-3">{row.data.subject_code}: {row.data.subject_name}</td>
-                              <td className="py-2 pr-3">{row.data.programme_slug}</td>
-                              <td className="py-2 pr-3">{row.data.scheme_code}</td>
-                              <td className="py-2 pr-3">{row.data.semester_number}</td>
-                              <td className="py-2">{row.data.institute_slug || 'University-wide'}</td>
+                              <td className="py-2 pr-3">{row.data.current_subject_code}</td>
+                              <td className="py-2 pr-3">{row.data.subject_code}</td>
+                              <td className="py-2">{row.data.subject_name}</td>
                             </tr>
                           ))}
                         </tbody>

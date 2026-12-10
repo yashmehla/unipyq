@@ -1,14 +1,23 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { hasAdminRole } from '@/features/auth/permissions';
-import { parseAndValidateCatalogueCsv } from '@/features/admin/csv-import';
+import { createClient } from '@/lib/supabase/server';
+import {
+  getActiveInstituteAdminScopes,
+  hasAdminConsoleRole,
+  hasAdminRole,
+} from '@/features/auth/permissions';
+import { parseAndValidateSubjectUpdateCsv } from '@/features/admin/csv-import';
 import type { UserRoleRow } from '@/types/database';
 
 const importPayloadSchema = z.object({
-  csv: z.string().min(10).max(200_000),
+  csv: z.string().min(10).max(500_000),
   dryRun: z.boolean().default(true),
+  university_id: z.string().uuid(),
+  institute_id: z.string().uuid().nullable(),
+  programme_id: z.string().uuid(),
+  scheme_id: z.string().uuid(),
+  semester_id: z.string().uuid(),
 });
 
 export async function POST(request: Request) {
@@ -21,14 +30,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { data: roles } = await supabase
+  const admin = createAdminClient();
+  const { data: roles, error: roleError } = await admin
     .from('user_roles')
     .select('*')
-    .eq('user_id', user.id);
+    .eq('user_id', user.id)
+    .eq('is_active', true);
+  if (roleError) {
+    return NextResponse.json({ error: 'Could not verify admin permissions' }, { status: 500 });
+  }
 
-  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+  const callerRoles = (roles as UserRoleRow[] | null) ?? [];
+  if (!hasAdminConsoleRole(callerRoles)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
+  const isSuperAdmin = hasAdminRole(callerRoles);
+  const instituteIds = getActiveInstituteAdminScopes(callerRoles)
+    .map((role) => role.institute_id)
+    .filter((id): id is string => Boolean(id));
 
   let body: unknown;
   try {
@@ -40,12 +59,84 @@ export async function POST(request: Request) {
   const parsed = importPayloadSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Validation failed', issues: parsed.error.flatten() },
+      { error: 'Select a complete catalogue context and provide a valid CSV' },
+      { status: 400 }
+    );
+  }
+  const context = parsed.data;
+  if (!context.institute_id && !isSuperAdmin) {
+    return NextResponse.json(
+      { error: 'Institute Admins must select one of their assigned institutes' },
+      { status: 403 }
+    );
+  }
+  if (
+    context.institute_id &&
+    !isSuperAdmin &&
+    !instituteIds.includes(context.institute_id)
+  ) {
+    return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
+  }
+
+  const [universityResult, instituteResult, programmeResult, schemeResult, semesterResult] =
+    await Promise.all([
+      admin.from('universities').select('id').eq('id', context.university_id).maybeSingle(),
+      context.institute_id
+        ? admin
+            .from('institutes')
+            .select('id, university_id')
+            .eq('id', context.institute_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      admin
+        .from('programmes')
+        .select('id, university_id')
+        .eq('id', context.programme_id)
+        .maybeSingle(),
+      admin
+        .from('schemes')
+        .select('id, university_id')
+        .eq('id', context.scheme_id)
+        .maybeSingle(),
+      admin
+        .from('semesters')
+        .select('id, programme_id, scheme_id')
+        .eq('id', context.semester_id)
+        .maybeSingle(),
+    ]);
+
+  if (
+    universityResult.error ||
+    instituteResult.error ||
+    programmeResult.error ||
+    schemeResult.error ||
+    semesterResult.error
+  ) {
+    return NextResponse.json({ error: 'Could not verify the selected catalogue context' }, { status: 500 });
+  }
+  if (
+    !universityResult.data ||
+    (context.institute_id &&
+      (!instituteResult.data ||
+        instituteResult.data.university_id !== context.university_id)) ||
+    !programmeResult.data ||
+    programmeResult.data.university_id !== context.university_id ||
+    !schemeResult.data ||
+    schemeResult.data.university_id !== context.university_id ||
+    !semesterResult.data ||
+    semesterResult.data.programme_id !== context.programme_id ||
+    semesterResult.data.scheme_id !== context.scheme_id
+  ) {
+    return NextResponse.json(
+      { error: 'The selected university, institute, programme, scheme, and semester do not match' },
       { status: 400 }
     );
   }
 
-  const csvResult = parseAndValidateCatalogueCsv(parsed.data.csv);
+  const csvResult = parseAndValidateSubjectUpdateCsv(context.csv);
+  if (csvResult.validRows.length > 1000) {
+    return NextResponse.json({ error: 'Bulk edits are limited to 1,000 subjects per file' }, { status: 400 });
+  }
   if (csvResult.errors.length > 0) {
     return NextResponse.json({
       dryRun: true,
@@ -55,135 +146,58 @@ export async function POST(request: Request) {
     });
   }
 
-  const admin = createAdminClient();
   const resolvedRows: {
     lineNumber: number;
+    offeringId: string;
+    canonicalSubjectId: string | null;
     data: (typeof csvResult.validRows)[number]['data'];
-    universityId: string;
-    instituteId: string | null;
-    programmeId: string;
-    schemeId: string;
-    semesterId: string;
   }[] = [];
   const resolveErrors: { lineNumber: number; message: string }[] = [];
 
   for (const row of csvResult.validRows) {
-    const d = row.data;
-    const { data: univ, error: universityError } = await admin
-      .from('universities')
-      .select('id')
-      .eq('slug', d.university_slug)
-      .maybeSingle();
+    let offeringQuery = admin
+      .from('subject_offerings')
+      .select('id, canonical_subject_id')
+      .eq('university_id', context.university_id)
+      .eq('programme_id', context.programme_id)
+      .eq('scheme_id', context.scheme_id)
+      .eq('semester_id', context.semester_id)
+      .eq('subject_code', row.data.current_subject_code);
+    offeringQuery = context.institute_id
+      ? offeringQuery.eq('institute_id', context.institute_id)
+      : offeringQuery.is('institute_id', null);
 
-    if (universityError) {
+    const { data: offerings, error: offeringError } = await offeringQuery.limit(2);
+    if (offeringError) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: `Could not look up university: ${universityError.message}`,
+        message: 'Could not look up the current subject code',
       });
       continue;
     }
-    if (!univ) {
+    if (!offerings?.length) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: `Unknown university_slug: ${d.university_slug}`,
+        message: `Subject code not found in the selected context: ${row.data.current_subject_code}`,
       });
       continue;
     }
-
-    let instituteId: string | null = null;
-    if (d.institute_slug) {
-      const { data: inst, error: instituteError } = await admin
-        .from('institutes')
-        .select('id')
-        .eq('university_id', univ.id)
-        .eq('slug', d.institute_slug)
-        .maybeSingle();
-      if (instituteError) {
-        resolveErrors.push({
-          lineNumber: row.lineNumber,
-          message: `Could not look up institute: ${instituteError.message}`,
-        });
-        continue;
-      }
-      if (!inst) {
-        resolveErrors.push({
-          lineNumber: row.lineNumber,
-          message: `Unknown institute_slug: ${d.institute_slug}`,
-        });
-        continue;
-      }
-      instituteId = inst.id as string;
-    }
-
-    const [
-      { data: prog, error: programmeError },
-      { data: scheme, error: schemeError },
-    ] = await Promise.all([
-      admin
-        .from('programmes')
-        .select('id')
-        .eq('university_id', univ.id)
-        .eq('slug', d.programme_slug)
-        .maybeSingle(),
-      admin
-        .from('schemes')
-        .select('id')
-        .eq('university_id', univ.id)
-        .eq('code', d.scheme_code)
-        .maybeSingle(),
-    ]);
-
-    if (programmeError || schemeError) {
+    if (offerings.length > 1) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: `Could not look up programme or scheme: ${
-          programmeError?.message ?? schemeError?.message
-        }`,
+        message: `Subject code is ambiguous in the selected context: ${row.data.current_subject_code}`,
       });
       continue;
     }
-    if (!prog || !scheme) {
-      resolveErrors.push({
+    const offering = offerings[0];
+    if (offering) {
+      resolvedRows.push({
         lineNumber: row.lineNumber,
-        message: !prog
-          ? `Unknown programme_slug: ${d.programme_slug}`
-          : `Unknown scheme_code: ${d.scheme_code}`,
+        offeringId: offering.id,
+        canonicalSubjectId: offering.canonical_subject_id,
+        data: row.data,
       });
-      continue;
     }
-
-    const { data: sem, error: semesterError } = await admin
-      .from('semesters')
-      .select('id')
-      .eq('programme_id', prog.id)
-      .eq('scheme_id', scheme.id)
-      .eq('number', d.semester_number)
-      .maybeSingle();
-
-    if (semesterError) {
-      resolveErrors.push({
-        lineNumber: row.lineNumber,
-        message: `Could not look up semester: ${semesterError.message}`,
-      });
-      continue;
-    }
-    if (!sem) {
-      resolveErrors.push({
-        lineNumber: row.lineNumber,
-        message: `Semester ${d.semester_number} not found for ${d.programme_slug} and scheme ${d.scheme_code}`,
-      });
-      continue;
-    }
-
-    resolvedRows.push({
-      lineNumber: row.lineNumber,
-      data: d,
-      universityId: univ.id,
-      instituteId,
-      programmeId: prog.id,
-      schemeId: scheme.id,
-      semesterId: sem.id,
-    });
   }
 
   if (parsed.data.dryRun || resolveErrors.length > 0) {
@@ -198,42 +212,100 @@ export async function POST(request: Request) {
     });
   }
 
-  let insertedCount = 0;
+  let updatedCount = 0;
   for (const row of resolvedRows) {
-    const { error } = await admin.from('subject_offerings').upsert(
-      {
-        university_id: row.universityId,
-        institute_id: row.instituteId,
-        programme_id: row.programmeId,
-        scheme_id: row.schemeId,
-        semester_id: row.semesterId,
+    const { data: updatedOffering, error: offeringUpdateError } = await admin
+      .from('subject_offerings')
+      .update({
         subject_code: row.data.subject_code,
         subject_name: row.data.subject_name,
-        slug: row.data.subject_slug,
-      },
-      { onConflict: 'semester_id,slug' }
-    );
+      })
+      .eq('id', row.offeringId)
+      .eq('subject_code', row.data.current_subject_code)
+      .select('id')
+      .maybeSingle();
 
-    if (error) {
+    if (offeringUpdateError || !updatedOffering) {
       resolveErrors.push({
         lineNumber: row.lineNumber,
-        message: error.message,
+        message: offeringUpdateError
+          ? 'Could not update the subject offering'
+          : 'Subject changed after validation; check the CSV again before applying edits',
       });
-    } else {
-      insertedCount++;
+      continue;
     }
+
+    if (row.canonicalSubjectId) {
+      const { count, error: canonicalCountError } = await admin
+        .from('subject_offerings')
+        .select('id', { count: 'exact', head: true })
+        .eq('canonical_subject_id', row.canonicalSubjectId);
+      if (canonicalCountError) {
+        resolveErrors.push({
+          lineNumber: row.lineNumber,
+          message: 'Subject was updated, but its canonical subject could not be checked',
+        });
+        continue;
+      }
+      if (count === 1) {
+        const { error: canonicalUpdateError } = await admin
+          .from('subjects')
+          .update({
+            canonical_code: row.data.subject_code,
+            name: row.data.subject_name,
+          })
+          .eq('id', row.canonicalSubjectId);
+        if (canonicalUpdateError) {
+          resolveErrors.push({
+            lineNumber: row.lineNumber,
+            message: 'Subject was updated, but its canonical subject could not be synchronized',
+          });
+          continue;
+        }
+      }
+    }
+
+    const { error: resourceUpdateError } = await admin
+      .from('resources')
+      .update({
+        subject_code: row.data.subject_code,
+        subject_name: row.data.subject_name,
+      })
+      .eq('subject_offering_id', row.offeringId);
+    if (resourceUpdateError) {
+      resolveErrors.push({
+        lineNumber: row.lineNumber,
+        message: 'Subject was updated, but its uploaded resources could not be synchronized',
+      });
+      continue;
+    }
+    updatedCount++;
   }
 
-  await admin.from('audit_logs').insert({
+  const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
-    action: 'csv_catalogue_import',
+    action: 'bulk_subjects_updated',
     entity_type: 'subject_offering',
-    metadata: { insertedCount, errorCount: resolveErrors.length },
+    metadata: {
+      university_id: context.university_id,
+      institute_id: context.institute_id,
+      programme_id: context.programme_id,
+      scheme_id: context.scheme_id,
+      semester_id: context.semester_id,
+      updatedCount,
+      errorCount: resolveErrors.length,
+    },
   });
+  if (auditError) {
+    return NextResponse.json(
+      { error: `Updated ${updatedCount} subjects, but the audit log could not be recorded` },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({
     dryRun: false,
-    insertedCount,
+    updatedCount,
     errors: resolveErrors,
   });
 }

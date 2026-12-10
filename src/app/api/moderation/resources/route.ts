@@ -69,17 +69,29 @@ export async function POST(request: Request) {
   let updatedKey = resource.storage_key as string | null;
 
   if (resource.resource_type !== 'video_link' && updatedKey) {
-    const storage = getStorageProvider();
-    if (action === 'approve' && updatedKey.startsWith('pending/')) {
-      const publicKey = updatedKey.replace(/^pending\//, 'approved/');
-      await storage.promoteToPublic(updatedKey, publicKey);
-      updatedKey = publicKey;
-    } else if (action === 'reject') {
-      await storage.deleteObject(updatedKey, 'private').catch(() => {});
-    } else if (action === 'remove') {
-      const bucketKind =
-        resource.status === 'approved' ? 'public' : 'private';
-      await storage.deleteObject(updatedKey, bucketKind).catch(() => {});
+    try {
+      const storage = getStorageProvider();
+      if (action === 'approve' && updatedKey.startsWith('pending/')) {
+        const publicKey = updatedKey.replace(/^pending\//, 'approved/');
+        await storage.promoteToPublic(updatedKey, publicKey);
+        updatedKey = publicKey;
+      } else if (action === 'reject') {
+        await storage.deleteObject(updatedKey, 'private');
+      } else if (action === 'remove') {
+        const bucketKind =
+          resource.status === 'approved' ? 'public' : 'private';
+        await storage.deleteObject(updatedKey, bucketKind);
+      }
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? `Storage operation failed: ${error.message}`
+              : 'Storage operation failed',
+        },
+        { status: 502 }
+      );
     }
   }
 

@@ -40,20 +40,34 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  await admin.from('platform_settings').upsert({
+  const { error: saveError } = await admin.from('platform_settings').upsert({
     key: 'cr_auto_publish',
     value: parsed.data,
     updated_by: user.id,
     updated_at: new Date().toISOString(),
   });
 
-  await admin.from('audit_logs').insert({
+  if (saveError) {
+    return NextResponse.json(
+      { error: 'Failed to save settings' },
+      { status: 500 }
+    );
+  }
+
+  const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: 'update_cr_auto_publish',
     entity_type: 'platform_settings',
     entity_id: 'cr_auto_publish',
     metadata: parsed.data,
   });
+
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Settings were saved but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ ok: true });
 }

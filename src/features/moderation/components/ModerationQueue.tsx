@@ -19,16 +19,23 @@ interface ReportRow {
 interface ModerationQueueProps {
   pendingResources: Resource[];
   openReports: ReportRow[];
+  recentlyApproved: Resource[];
+  queueError: string | null;
 }
 
 export function ModerationQueue({
   pendingResources,
   openReports,
+  recentlyApproved,
+  queueError,
 }: ModerationQueueProps) {
   const router = useRouter();
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    isError: boolean;
+  } | null>(null);
 
   async function handleResourceAction(
     resourceId: string,
@@ -49,11 +56,16 @@ export function ModerationQueue({
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setFeedback(json.error ?? 'Action failed');
+        setFeedback({ message: json.error ?? 'Action failed', isError: true });
       } else {
-        setFeedback(`Resource ${action}d.`);
+        setFeedback({ message: `Resource ${action}d.`, isError: false });
         router.refresh();
       }
+    } catch {
+      setFeedback({
+        message: 'Network error while updating the resource.',
+        isError: true,
+      });
     } finally {
       setBusyId(null);
     }
@@ -75,10 +87,21 @@ export function ModerationQueue({
           resolution_notes: reasons[reportId] || undefined,
         }),
       });
+      const json = (await res.json()) as { error?: string };
       if (res.ok) {
-        setFeedback(`Report marked ${status}.`);
+        setFeedback({ message: `Report marked ${status}.`, isError: false });
         router.refresh();
+      } else {
+        setFeedback({
+          message: json.error ?? 'Could not update the report.',
+          isError: true,
+        });
       }
+    } catch {
+      setFeedback({
+        message: 'Network error while updating the report.',
+        isError: true,
+      });
     } finally {
       setBusyId(null);
     }
@@ -93,8 +116,23 @@ export function ModerationQueue({
       </div>
 
       {feedback && (
-        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-          {feedback}
+        <p
+          className={`rounded-lg px-3 py-2 text-xs ${
+            feedback.isError
+              ? 'bg-red-50 text-red-800'
+              : 'bg-emerald-50 text-emerald-800'
+          }`}
+          role={feedback.isError ? 'alert' : 'status'}
+        >
+          {feedback.message}
+        </p>
+      )}
+      {queueError && (
+        <p
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          role="alert"
+        >
+          Moderation data could not be loaded: {queueError}
         </p>
       )}
 
@@ -104,7 +142,8 @@ export function ModerationQueue({
         </h2>
         {pendingResources.length === 0 ? (
           <p className="mt-3 text-sm text-neutral-500">
-            No pending submissions in the queue.
+            No pending submissions in the queue. Recently approved items,
+            including auto-published PYQs, are listed below.
           </p>
         ) : (
           <div className="mt-4 space-y-4">
@@ -173,7 +212,7 @@ export function ModerationQueue({
                     </button>
                     <button
                       type="button"
-                      disabled={busyId === r.id}
+                      disabled={busyId === r.id || !reasons[r.id]?.trim()}
                       onClick={() => handleResourceAction(r.id, 'reject')}
                       className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                     >
@@ -182,7 +221,7 @@ export function ModerationQueue({
                     </button>
                     <button
                       type="button"
-                      disabled={busyId === r.id}
+                      disabled={busyId === r.id || !reasons[r.id]?.trim()}
                       onClick={() => handleResourceAction(r.id, 'remove')}
                       className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
@@ -191,6 +230,44 @@ export function ModerationQueue({
                     </button>
                   </div>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-neutral-900">
+          Recently Approved ({recentlyApproved.length})
+        </h2>
+        {recentlyApproved.length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500">
+            No recently approved submissions.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-2">
+            {recentlyApproved.map((resource) => (
+              <div
+                key={resource.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm font-medium text-neutral-900">
+                    {resource.title}
+                  </p>
+                  <p className="text-xs text-neutral-500">
+                    {resource.subject_code} &middot; {resource.subject_name} ·{' '}
+                    {resource.resource_type.toUpperCase()} ·{' '}
+                    {new Date(resource.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+                <Link
+                  href={`/test/resources/${resource.id}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 underline"
+                >
+                  Inspect <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
               </div>
             ))}
           </div>

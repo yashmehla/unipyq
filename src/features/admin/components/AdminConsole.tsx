@@ -7,6 +7,7 @@ import type {
   Programme,
   Scheme,
   Semester,
+  SubjectOffering,
   University,
   UserRoleRow,
 } from '@/types/database';
@@ -34,6 +35,12 @@ interface AdminConsoleProps {
   programmes: Programme[];
   schemes: Scheme[];
   semesters: Semester[];
+  subjectOfferings: (SubjectOffering & {
+    institute: Pick<Institute, 'short_name'> | null;
+    programme: Pick<Programme, 'short_name'> | null;
+    scheme: Pick<Scheme, 'code'> | null;
+    semester: Pick<Semester, 'label' | 'number'> | null;
+  })[];
 }
 
 export function AdminConsole({
@@ -46,6 +53,7 @@ export function AdminConsole({
   programmes,
   schemes,
   semesters,
+  subjectOfferings,
 }: AdminConsoleProps) {
   const router = useRouter();
 
@@ -78,6 +86,34 @@ export function AdminConsole({
   const [catSemNum, setCatSemNum] = useState('3');
   const [catMsg, setCatMsg] = useState<string | null>(null);
 
+  const [editInstituteId, setEditInstituteId] = useState(institutes[0]?.id ?? '');
+  const selectedInstitute = institutes.find((item) => item.id === editInstituteId);
+  const [instituteName, setInstituteName] = useState(selectedInstitute?.name ?? '');
+  const [instituteShortName, setInstituteShortName] = useState(
+    selectedInstitute?.short_name ?? ''
+  );
+  const [instituteSlug, setInstituteSlug] = useState(selectedInstitute?.slug ?? '');
+  const [instituteCity, setInstituteCity] = useState(selectedInstitute?.city ?? '');
+  const [instituteActive, setInstituteActive] = useState(
+    selectedInstitute?.is_active ?? true
+  );
+  const [editSubjectId, setEditSubjectId] = useState(subjectOfferings[0]?.id ?? '');
+  const selectedSubject = subjectOfferings.find(
+    (item) => item.id === editSubjectId
+  );
+  const [subjectCode, setSubjectCode] = useState(
+    selectedSubject?.subject_code ?? ''
+  );
+  const [subjectName, setSubjectName] = useState(
+    selectedSubject?.subject_name ?? ''
+  );
+  const [subjectSlug, setSubjectSlug] = useState(selectedSubject?.slug ?? '');
+  const [subjectActive, setSubjectActive] = useState(
+    selectedSubject?.is_active ?? true
+  );
+  const [editMsg, setEditMsg] = useState<string | null>(null);
+  const [savingCatalogue, setSavingCatalogue] = useState(false);
+
   // CSV import state
   const [csvText, setCsvText] = useState(
     'university_slug,institute_slug,programme_slug,scheme_code,semester_number,subject_code,subject_name,subject_slug\n'
@@ -87,13 +123,18 @@ export function AdminConsole({
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
     setSettingMsg(null);
-    const res = await fetch('/api/admin/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: autoEnabled, threshold }),
-    });
-    setSettingMsg(res.ok ? 'Settings saved.' : 'Failed to save settings.');
-    router.refresh();
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: autoEnabled, threshold }),
+      });
+      const json = (await res.json()) as { error?: string };
+      setSettingMsg(res.ok ? 'Settings saved.' : json.error ?? 'Failed to save settings.');
+      if (res.ok) router.refresh();
+    } catch {
+      setSettingMsg('Network error while saving settings.');
+    }
   }
 
   async function assignRole(e: React.FormEvent) {
@@ -201,6 +242,54 @@ export function AdminConsole({
       setCatSlug('');
       setCatCity('');
       router.refresh();
+    }
+  }
+
+  function chooseInstitute(id: string) {
+    const item = institutes.find((institute) => institute.id === id);
+    setEditInstituteId(id);
+    setInstituteName(item?.name ?? '');
+    setInstituteShortName(item?.short_name ?? '');
+    setInstituteSlug(item?.slug ?? '');
+    setInstituteCity(item?.city ?? '');
+    setInstituteActive(item?.is_active ?? true);
+    setEditMsg(null);
+  }
+
+  function chooseSubject(id: string) {
+    const item = subjectOfferings.find((subject) => subject.id === id);
+    setEditSubjectId(id);
+    setSubjectCode(item?.subject_code ?? '');
+    setSubjectName(item?.subject_name ?? '');
+    setSubjectSlug(item?.slug ?? '');
+    setSubjectActive(item?.is_active ?? true);
+    setEditMsg(null);
+  }
+
+  async function updateCatalogueItem(
+    e: React.FormEvent,
+    payload: Record<string, unknown>
+  ) {
+    e.preventDefault();
+    setEditMsg(null);
+    setSavingCatalogue(true);
+    try {
+      const res = await fetch('/api/admin/catalogue', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setEditMsg(json.error ?? 'Failed to update catalogue item.');
+        return;
+      }
+      setEditMsg('Catalogue item updated.');
+      router.refresh();
+    } catch {
+      setEditMsg('Network error while updating catalogue item.');
+    } finally {
+      setSavingCatalogue(false);
     }
   }
 
@@ -401,6 +490,185 @@ export function AdminConsole({
             {catMsg && <span className="text-xs text-emerald-700">{catMsg}</span>}
           </div>
         </form>
+      </section>
+
+      {/* Catalogue editing */}
+      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-neutral-900">
+          Edit Institutes and Subjects
+        </h2>
+        <p className="mt-1 text-xs text-neutral-600">
+          Select an individual record to update its details or availability.
+          Existing resources retain the subject details they were submitted with.
+        </p>
+        {editMsg && (
+          <p className="mt-3 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-700" role="status">
+            {editMsg}
+          </p>
+        )}
+
+        <div className="mt-4 grid gap-8 lg:grid-cols-2">
+          <form
+            onSubmit={(e) =>
+              updateCatalogueItem(e, {
+                kind: 'institute',
+                id: editInstituteId,
+                name: instituteName,
+                short_name: instituteShortName,
+                slug: instituteSlug,
+                city: instituteCity || null,
+                is_active: instituteActive,
+              })
+            }
+            className="space-y-3"
+          >
+            <h3 className="font-medium text-neutral-900">Institute settings</h3>
+            <select
+              value={editInstituteId}
+              onChange={(e) => chooseInstitute(e.target.value)}
+              required
+              disabled={institutes.length === 0}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            >
+              {institutes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.short_name}: {item.name}
+                  {item.is_active ? '' : ' (inactive)'}
+                </option>
+              ))}
+            </select>
+            <input
+              value={instituteName}
+              onChange={(e) => setInstituteName(e.target.value)}
+              required
+              minLength={2}
+              maxLength={200}
+              placeholder="Institute name"
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                value={instituteShortName}
+                onChange={(e) => setInstituteShortName(e.target.value)}
+                required
+                maxLength={32}
+                placeholder="Short name"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+              <input
+                value={instituteSlug}
+                onChange={(e) => setInstituteSlug(e.target.value)}
+                required
+                pattern="[a-z0-9-]+"
+                placeholder="Slug"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <input
+              value={instituteCity}
+              onChange={(e) => setInstituteCity(e.target.value)}
+              maxLength={80}
+              placeholder="City (optional)"
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            />
+            <label className="flex items-center gap-2 text-sm text-neutral-700">
+              <input
+                type="checkbox"
+                checked={instituteActive}
+                onChange={(e) => setInstituteActive(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              Institute is active and visible
+            </label>
+            <button
+              type="submit"
+              disabled={!editInstituteId || savingCatalogue}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {savingCatalogue ? 'Saving...' : 'Save institute'}
+            </button>
+          </form>
+
+          <form
+            onSubmit={(e) =>
+              updateCatalogueItem(e, {
+                kind: 'subject_offering',
+                id: editSubjectId,
+                subject_code: subjectCode,
+                subject_name: subjectName,
+                slug: subjectSlug,
+                is_active: subjectActive,
+              })
+            }
+            className="space-y-3"
+          >
+            <h3 className="font-medium text-neutral-900">Subject offering</h3>
+            <select
+              value={editSubjectId}
+              onChange={(e) => chooseSubject(e.target.value)}
+              required
+              disabled={subjectOfferings.length === 0}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            >
+              {subjectOfferings.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.subject_code}: {item.subject_name} -{' '}
+                  {item.programme?.short_name ?? 'Program'}
+                  {item.semester?.number ? ` · Sem ${item.semester.number}` : ''}
+                  {item.scheme?.code ? ` · ${item.scheme.code}` : ''}
+                  {item.institute?.short_name
+                    ? ` · ${item.institute.short_name}`
+                    : ' · University-wide'}
+                  {item.is_active ? '' : ' (inactive)'}
+                </option>
+              ))}
+            </select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                value={subjectCode}
+                onChange={(e) => setSubjectCode(e.target.value)}
+                required
+                minLength={2}
+                maxLength={40}
+                placeholder="Subject code"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+              <input
+                value={subjectSlug}
+                onChange={(e) => setSubjectSlug(e.target.value)}
+                required
+                pattern="[a-z0-9-]+"
+                placeholder="Subject URL slug"
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <input
+              value={subjectName}
+              onChange={(e) => setSubjectName(e.target.value)}
+              required
+              minLength={2}
+              maxLength={160}
+              placeholder="Subject name"
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            />
+            <label className="flex items-center gap-2 text-sm text-neutral-700">
+              <input
+                type="checkbox"
+                checked={subjectActive}
+                onChange={(e) => setSubjectActive(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              Subject is active and visible
+            </label>
+            <button
+              type="submit"
+              disabled={!editSubjectId || savingCatalogue}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {savingCatalogue ? 'Saving...' : 'Save subject'}
+            </button>
+          </form>
+        </div>
       </section>
 
       {/* 2. Role Management */}

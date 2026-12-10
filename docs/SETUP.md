@@ -9,7 +9,7 @@
 - **Already built & verified in `dev/mvp`:**
   - Next.js (App Router, strict TypeScript), Tailwind CSS, Zod, React Hook Form, Vitest unit tests
   - Database schema, triggers, search indexes, and default-deny RLS policies (`supabase/migrations/`) + KUK/JMIT B.Tech CSE Sem 3 seed (`supabase/seed.sql`)
-  - Auth (Google + Email), profile onboarding, scoped CR upload dashboard, moderation queue, admin console, CSV dry-run/import, bookmarks, solved checklist, DPDP export/delete, SEO (`robots.txt`, `sitemap.xml`), security headers, draft legal pages, and `no_push` Git guard.
+  - Auth (Google + Email), profile onboarding, scoped CR upload dashboard, moderation queue, admin console (including scheme editing and subject scheme/semester reassignment), CSV dry-run/import, bookmarks, solved checklist, DPDP export/delete, SEO (`robots.txt`, `sitemap.xml`), security headers, draft legal pages, and `no_push` Git guard.
 - **Only you can do manually:**
   - Creating Supabase, Cloudflare, Vercel, and analytics accounts (and entering any card if you choose R2)
   - Enabling Google OAuth, Turnstile, and copying API keys into `.env.local` / Vercel / GitHub Secrets

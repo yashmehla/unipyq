@@ -119,6 +119,30 @@ export function AdminConsole({
   const [subjectActive, setSubjectActive] = useState(
     selectedSubject?.is_active ?? true
   );
+  const [editSubjectSchemeId, setEditSubjectSchemeId] = useState(
+    selectedSubject?.scheme_id ?? ''
+  );
+  const [editSubjectSemesterId, setEditSubjectSemesterId] = useState(
+    selectedSubject?.semester_id ?? ''
+  );
+  const subjectSchemes = schemes.filter(
+    (scheme) => scheme.university_id === selectedSubject?.university_id
+  );
+  const subjectSemesters = semesters.filter(
+    (semester) =>
+      semester.programme_id === selectedSubject?.programme_id &&
+      semester.scheme_id === editSubjectSchemeId
+  );
+  const [editSchemeId, setEditSchemeId] = useState(schemes[0]?.id ?? '');
+  const selectedScheme = schemes.find((scheme) => scheme.id === editSchemeId);
+  const [schemeName, setSchemeName] = useState(selectedScheme?.name ?? '');
+  const [schemeCode, setSchemeCode] = useState(selectedScheme?.code ?? '');
+  const [schemeEffectiveYear, setSchemeEffectiveYear] = useState(
+    selectedScheme?.effective_from_year?.toString() ?? ''
+  );
+  const [schemeActive, setSchemeActive] = useState(
+    selectedScheme?.is_active ?? true
+  );
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [savingCatalogue, setSavingCatalogue] = useState(false);
 
@@ -290,6 +314,34 @@ export function AdminConsole({
     setSubjectName(item?.subject_name ?? '');
     setSubjectSlug(item?.slug ?? '');
     setSubjectActive(item?.is_active ?? true);
+    setEditSubjectSchemeId(item?.scheme_id ?? '');
+    setEditSubjectSemesterId(item?.semester_id ?? '');
+    setEditMsg(null);
+  }
+
+  function chooseSubjectScheme(schemeId: string) {
+    const semesterChoices = semesters.filter(
+      (semester) =>
+        semester.programme_id === selectedSubject?.programme_id &&
+        semester.scheme_id === schemeId
+    );
+    const matchingSemester = semesterChoices.find(
+      (semester) => semester.number === selectedSubject?.semester?.number
+    );
+    setEditSubjectSchemeId(schemeId);
+    setEditSubjectSemesterId(
+      matchingSemester?.id ?? semesterChoices[0]?.id ?? ''
+    );
+    setEditMsg(null);
+  }
+
+  function chooseScheme(id: string) {
+    const item = schemes.find((scheme) => scheme.id === id);
+    setEditSchemeId(id);
+    setSchemeName(item?.name ?? '');
+    setSchemeCode(item?.code ?? '');
+    setSchemeEffectiveYear(item?.effective_from_year?.toString() ?? '');
+    setSchemeActive(item?.is_active ?? true);
     setEditMsg(null);
   }
 
@@ -541,7 +593,9 @@ export function AdminConsole({
       {/* Catalogue editing */}
       <section className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-neutral-900">
-          Edit Institutes and Subjects
+          {isSuperAdmin
+            ? 'Edit Institutes, Subjects, and Schemes'
+            : 'Edit Institutes and Subjects'}
         </h2>
         <p className="mt-1 text-xs text-neutral-600">
           Select an individual record to update its details or availability.
@@ -644,6 +698,8 @@ export function AdminConsole({
                 subject_name: subjectName,
                 slug: subjectSlug,
                 is_active: subjectActive,
+                scheme_id: editSubjectSchemeId,
+                semester_id: editSubjectSemesterId,
               })
             }
             className="space-y-3"
@@ -669,6 +725,42 @@ export function AdminConsole({
                 </option>
               ))}
             </select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <select
+                value={editSubjectSchemeId}
+                onChange={(e) => chooseSubjectScheme(e.target.value)}
+                required
+                disabled={!subjectSchemes.length}
+                aria-label="Subject scheme"
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {subjectSchemes.map((scheme) => (
+                  <option key={scheme.id} value={scheme.id}>
+                    {scheme.name} ({scheme.code})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={editSubjectSemesterId}
+                onChange={(e) => setEditSubjectSemesterId(e.target.value)}
+                required
+                disabled={!subjectSemesters.length}
+                aria-label="Subject semester"
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {subjectSemesters.map((semester) => (
+                  <option key={semester.id} value={semester.id}>
+                    {semester.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {!subjectSemesters.length && selectedSubject && (
+              <p className="text-xs text-amber-700">
+                No semesters exist for this programme and scheme. Add a semester
+                for the selected scheme before changing this subject.
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <input
                 value={subjectCode}
@@ -714,6 +806,84 @@ export function AdminConsole({
               {savingCatalogue ? 'Saving...' : 'Save subject'}
             </button>
           </form>
+
+          {isSuperAdmin && (
+            <form
+              onSubmit={(e) =>
+                updateCatalogueItem(e, {
+                  kind: 'scheme',
+                  id: editSchemeId,
+                  name: schemeName,
+                  code: schemeCode,
+                  effective_from_year: schemeEffectiveYear
+                    ? Number(schemeEffectiveYear)
+                    : null,
+                  is_active: schemeActive,
+                })
+              }
+              className="space-y-3"
+            >
+              <h3 className="font-medium text-neutral-900">Scheme settings</h3>
+              <select
+                value={editSchemeId}
+                onChange={(e) => chooseScheme(e.target.value)}
+                required
+                disabled={!schemes.length}
+                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+              >
+                {schemes.map((scheme) => (
+                  <option key={scheme.id} value={scheme.id}>
+                    {scheme.name} ({scheme.code})
+                    {scheme.is_active ? '' : ' (inactive)'}
+                  </option>
+                ))}
+              </select>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  value={schemeName}
+                  onChange={(e) => setSchemeName(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  placeholder="Scheme name"
+                  className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <input
+                  value={schemeCode}
+                  onChange={(e) => setSchemeCode(e.target.value)}
+                  required
+                  maxLength={32}
+                  placeholder="Scheme code"
+                  className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="number"
+                value={schemeEffectiveYear}
+                onChange={(e) => setSchemeEffectiveYear(e.target.value)}
+                min={1990}
+                max={2100}
+                placeholder="Effective from year (optional)"
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+              <label className="flex items-center gap-2 text-sm text-neutral-700">
+                <input
+                  type="checkbox"
+                  checked={schemeActive}
+                  onChange={(e) => setSchemeActive(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                Scheme is active and available to students
+              </label>
+              <button
+                type="submit"
+                disabled={!editSchemeId || savingCatalogue}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {savingCatalogue ? 'Saving...' : 'Save scheme'}
+              </button>
+            </form>
+          )}
         </div>
       </section>
 

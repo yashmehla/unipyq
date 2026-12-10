@@ -11,7 +11,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: 'UniPYQ — Free University PYQs, Notes & Study Resources',
+    default: 'UniPYQ - Free University PYQs, Notes & Study Resources',
     template: '%s | UniPYQ',
   },
   description:

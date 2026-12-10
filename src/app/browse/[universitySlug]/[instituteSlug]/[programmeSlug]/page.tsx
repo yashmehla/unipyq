@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title:
       programme && institute
-        ? `${programme.short_name} — ${institute.short_name}`
+        ? `${programme.short_name} - ${institute.short_name}`
         : 'Programme Not Found',
   };
 }

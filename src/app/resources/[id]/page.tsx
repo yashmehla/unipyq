@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { Download, FileText, Flag, Youtube } from 'lucide-react';
+import { Download, ExternalLink, FileText, Flag, Youtube } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { getPublicEnv } from '@/lib/env';
 import { getStorageProvider } from '@/features/storage';
+import {
+  getGoogleDrivePreviewUrl,
+  getGoogleDriveViewUrl,
+} from '@/features/resources/google-drive';
 import { getYouTubeNoCookieEmbedUrl } from '@/features/resources/youtube';
 import { ResourceActions } from '@/features/student/components/ResourceActions';
 import type { Resource } from '@/types/database';
@@ -43,7 +47,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   return {
     title: `${resource.title} (${resource.subject_code})`,
-    description: `${resource.subject_name} — ${resource.resource_type.toUpperCase()} on UniPYQ.`,
+    description: `${resource.subject_name} (${resource.resource_type.toUpperCase()}) on UniPYQ.`,
     alternates: {
       canonical: `${NEXT_PUBLIC_SITE_URL}/resources/${resource.id}`,
     },
@@ -89,8 +93,19 @@ export default async function ResourceDetailPage({ params }: Props) {
     }
   }
 
+  const drivePreviewUrl = resource.google_drive_file_id
+    ? getGoogleDrivePreviewUrl(resource.google_drive_file_id)
+    : null;
+  const driveViewUrl = resource.google_drive_file_id
+    ? getGoogleDriveViewUrl(resource.google_drive_file_id)
+    : null;
+
   let fileReadUrl: string | null = null;
-  if (resource.resource_type !== 'video_link' && resource.storage_key) {
+  if (
+    resource.resource_type !== 'video_link' &&
+    !drivePreviewUrl &&
+    resource.storage_key
+  ) {
     try {
       const storage = getStorageProvider();
       fileReadUrl = await storage.getReadUrl({
@@ -145,17 +160,29 @@ export default async function ResourceDetailPage({ params }: Props) {
           />
         </div>
 
-        {fileReadUrl && (
+        {driveViewUrl ? (
           <a
-            href={fileReadUrl}
+            href={driveViewUrl}
             target="_blank"
             rel="noopener noreferrer"
-            download
             className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
           >
-            <Download className="h-4 w-4" />
-            Download PDF
+            <ExternalLink className="h-4 w-4" />
+            Open in Google Drive
           </a>
+        ) : (
+          fileReadUrl && (
+            <a
+              href={fileReadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              download
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
+            >
+              <Download className="h-4 w-4" />
+              Download PDF
+            </a>
+          )
         )}
       </div>
 
@@ -189,6 +216,15 @@ export default async function ResourceDetailPage({ params }: Props) {
                 Watch on YouTube
               </a>
             </div>
+          </div>
+        ) : drivePreviewUrl ? (
+          <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
+            <iframe
+              src={drivePreviewUrl}
+              title={resource.title}
+              allow="autoplay"
+              className="h-[78vh] w-full"
+            />
           </div>
         ) : fileReadUrl ? (
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">

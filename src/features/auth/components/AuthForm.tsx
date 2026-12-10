@@ -104,7 +104,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         {mode === 'login' ? 'Sign in to UniPYQ' : 'Create your UniPYQ account'}
       </h1>
       <p className="mt-1.5 text-sm text-neutral-600">
-        Optional for students — browse and download without an account anytime.
+        Optional for students: browse and download without an account anytime.
       </p>
 
       <button

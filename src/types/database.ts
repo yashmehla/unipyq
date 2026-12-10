@@ -24,7 +24,7 @@ export type ReportReason =
 
 export type ReportStatus = 'open' | 'resolved' | 'dismissed';
 
-export type StorageProviderName = 'r2' | 'b2' | 'supabase';
+export type StorageProviderName = 'r2' | 'b2' | 'supabase' | 'google_drive';
 
 export interface University {
   id: string;
@@ -107,6 +107,7 @@ export interface Resource {
   description: string | null;
   storage_provider: StorageProviderName | null;
   storage_key: string | null;
+  google_drive_file_id: string | null;
   file_size_bytes: number | null;
   sha256_hash: string | null;
   youtube_video_id: string | null;

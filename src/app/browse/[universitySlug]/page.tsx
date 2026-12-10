@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { universitySlug } = await params;
   const univ = await getUniversityBySlug(universitySlug);
   return {
-    title: univ ? `${univ.short_name} — Institutes` : 'University Not Found',
+    title: univ ? `${univ.short_name} - Institutes` : 'University Not Found',
   };
 }
 

@@ -7,7 +7,7 @@ const cspDirectives = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://*.r2.cloudflarestorage.com https://*.backblazeb2.com",
-  "frame-src 'self' https://www.youtube-nocookie.com https://challenges.cloudflare.com https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://*.supabase.co blob:",
+  "frame-src 'self' https://www.youtube-nocookie.com https://drive.google.com https://challenges.cloudflare.com https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://*.supabase.co blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

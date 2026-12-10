@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileUp, Loader2, Youtube } from 'lucide-react';
+import { FileUp, Link2, Loader2, Youtube } from 'lucide-react';
 import { MAX_PDF_BYTES } from '@/lib/security/pdf';
 import type { SubjectOffering } from '@/types/database';
 
@@ -13,6 +13,7 @@ interface UploadFormProps {
 export function UploadForm({ offerings }: UploadFormProps) {
   const router = useRouter();
   const [resourceType, setResourceType] = useState<'pyq' | 'note' | 'video_link'>('pyq');
+  const [fileSource, setFileSource] = useState<'drive' | 'upload'>('drive');
   const [offeringId, setOfferingId] = useState(offerings[0]?.id ?? '');
   const [scope, setScope] = useState<'university' | 'institute'>('university');
   const [examType, setExamType] = useState<'end_sem' | 'mid_sem' | 'reappear' | 'supplementary'>('end_sem');
@@ -20,6 +21,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
   const [examYear, setExamYear] = useState(String(new Date().getFullYear()));
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [googleDriveUrl, setGoogleDriveUrl] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [contributorName, setContributorName] = useState('');
   const [classSource, setClassSource] = useState('');
@@ -39,7 +41,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
       let storageKey: string | undefined;
       let fileSizeBytes: number | undefined;
 
-      if (resourceType !== 'video_link') {
+      if (resourceType !== 'video_link' && fileSource === 'upload') {
         if (!file) {
           setError('Please select a PDF file to upload.');
           setSubmitting(false);
@@ -56,7 +58,6 @@ export function UploadForm({ offerings }: UploadFormProps) {
           return;
         }
 
-        // 1. Request short-lived presigned upload URL
         const presignRes = await fetch('/api/uploads/presign', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -81,7 +82,6 @@ export function UploadForm({ offerings }: UploadFormProps) {
           return;
         }
 
-        // 2. Upload directly to storage bucket (never proxying through Vercel)
         const putRes = await fetch(presignJson.uploadUrl, {
           method: 'PUT',
           headers: presignJson.headers ?? { 'Content-Type': 'application/pdf' },
@@ -98,7 +98,6 @@ export function UploadForm({ offerings }: UploadFormProps) {
         fileSizeBytes = file.size;
       }
 
-      // 3. Submit metadata for verification & moderation queue
       const createRes = await fetch('/api/resources', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -113,6 +112,10 @@ export function UploadForm({ offerings }: UploadFormProps) {
           description: description || undefined,
           storage_key: storageKey,
           file_size_bytes: fileSizeBytes,
+          google_drive_url:
+            resourceType !== 'video_link' && fileSource === 'drive'
+              ? googleDriveUrl
+              : undefined,
           youtube_url: resourceType === 'video_link' ? youtubeUrl : undefined,
           contributor_name: contributorName || undefined,
           class_or_teacher_source: classSource || undefined,
@@ -139,6 +142,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
       );
       setTitle('');
       setDescription('');
+      setGoogleDriveUrl('');
       setYoutubeUrl('');
       setFile(null);
       setConfirmed(false);
@@ -167,8 +171,8 @@ export function UploadForm({ offerings }: UploadFormProps) {
             }
             className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="pyq">PYQ (Question Paper PDF)</option>
-            <option value="note">Class Notes (PDF)</option>
+            <option value="pyq">PYQ (Question Paper)</option>
+            <option value="note">Class Notes</option>
             <option value="video_link">YouTube Video Link</option>
           </select>
         </div>
@@ -185,7 +189,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
           >
             {offerings.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.subject_code} — {o.subject_name}
+                {o.subject_code}: {o.subject_name}
               </option>
             ))}
           </select>
@@ -296,16 +300,69 @@ export function UploadForm({ offerings }: UploadFormProps) {
         <>
           <div>
             <label className="block text-sm font-medium text-neutral-700">
-              PDF File (max 15 MB)
+              File Source
             </label>
-            <input
-              type="file"
-              accept="application/pdf"
-              required
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="mt-1 block w-full text-sm text-neutral-600 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-emerald-800 hover:file:bg-emerald-100"
-            />
+            <div className="mt-1.5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setFileSource('drive')}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  fileSource === 'drive'
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                    : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
+                }`}
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                Google Drive Link (View-Only)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFileSource('upload')}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  fileSource === 'upload'
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                    : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
+                }`}
+              >
+                <FileUp className="h-3.5 w-3.5" />
+                Direct PDF Upload
+              </button>
+            </div>
           </div>
+
+          {fileSource === 'drive' ? (
+            <div>
+              <label className="block text-sm font-medium text-neutral-700">
+                Google Drive View-Only Link
+              </label>
+              <input
+                type="url"
+                required
+                value={googleDriveUrl}
+                onChange={(e) => setGoogleDriveUrl(e.target.value)}
+                placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-xs text-neutral-500">
+                Set sharing in Google Drive to &ldquo;Anyone with the link can
+                view&rdquo;. Prefer the shared CodeLABS Drive so links never
+                expire.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-sm font-medium text-neutral-700">
+                PDF File (max 15 MB)
+              </label>
+              <input
+                type="file"
+                accept="application/pdf"
+                required
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                className="mt-1 block w-full text-sm text-neutral-600 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-emerald-800 hover:file:bg-emerald-100"
+              />
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -343,8 +400,8 @@ export function UploadForm({ offerings }: UploadFormProps) {
             />
             <span>
               I confirm this file is an original question paper or
-              original/permitted student notes — <strong>not</strong> a
-              copyrighted textbook scan or paid course material, and contains no
+              original/permitted student notes (<strong>not</strong> a
+              copyrighted textbook scan or paid course material) and contains no
               private personal information.
             </span>
           </label>

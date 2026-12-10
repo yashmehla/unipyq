@@ -47,7 +47,7 @@ export default async function InstitutePage({ params }: Props) {
       />
 
       <h1 className="text-2xl font-semibold text-neutral-900">
-        {institute.short_name} — {institute.name}
+        {institute.short_name} · {institute.name}
       </h1>
       <p className="mt-1 text-sm text-neutral-600">
         Select your programme to browse semesters and subjects.

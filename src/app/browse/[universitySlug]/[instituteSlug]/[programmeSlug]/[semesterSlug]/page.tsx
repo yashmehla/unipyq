@@ -81,7 +81,7 @@ export default async function SemesterSubjectsPage({ params }: Props) {
       />
 
       <h1 className="text-2xl font-semibold text-neutral-900">
-        {programme.short_name} — Semester {semNum}
+        {programme.short_name} · Semester {semNum}
       </h1>
       <p className="mt-1 text-sm text-neutral-600">
         {institute.short_name} &middot; {university.short_name}

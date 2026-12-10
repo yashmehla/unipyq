@@ -4,6 +4,7 @@ import {
   isPdfMagicBytes,
 } from '../pdf';
 import { extractYouTubeVideoId } from '@/features/resources/youtube';
+import { extractGoogleDriveFileId } from '@/features/resources/google-drive';
 
 describe('PDF and YouTube validation helpers', () => {
   it('validates %PDF- magic bytes', () => {
@@ -32,5 +33,23 @@ describe('PDF and YouTube validation helpers', () => {
       extractYouTubeVideoId('https://evil.example.com/watch?v=dQw4w9WgXcQ')
     ).toBeNull();
     expect(extractYouTubeVideoId('not-a-url')).toBeNull();
+  });
+
+  it('extracts Google Drive file IDs and rejects non-Drive URLs', () => {
+    expect(
+      extractGoogleDriveFileId(
+        'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view?usp=sharing'
+      )
+    ).toBe('1AbCdEfGhIjKlMnOpQrStUvWxYz12345');
+    expect(
+      extractGoogleDriveFileId(
+        'https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWxYz12345'
+      )
+    ).toBe('1AbCdEfGhIjKlMnOpQrStUvWxYz12345');
+    expect(
+      extractGoogleDriveFileId(
+        'https://evil.example.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view'
+      )
+    ).toBeNull();
   });
 });

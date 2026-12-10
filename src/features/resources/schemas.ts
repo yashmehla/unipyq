@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_PDF_BYTES } from '@/lib/security/pdf';
+import { extractGoogleDriveFileId } from './google-drive';
 import { extractYouTubeVideoId } from './youtube';
 
 export const presignUploadSchema = z.object({
@@ -41,6 +42,7 @@ export const createResourceSchema = z
     description: z.string().trim().max(600).optional(),
     storage_key: z.string().trim().min(1).optional(),
     file_size_bytes: z.number().int().positive().max(MAX_PDF_BYTES).optional(),
+    google_drive_url: z.string().trim().optional(),
     youtube_url: z.string().trim().optional(),
     contributor_name: z.string().trim().max(100).optional(),
     class_or_teacher_source: z.string().trim().max(120).optional(),
@@ -65,13 +67,25 @@ export const createResourceSchema = z
         });
       }
     } else {
-      if (!val.storage_key || !val.storage_key.startsWith('pending/')) {
+      const hasDrive = Boolean(val.google_drive_url);
+      const hasStorage = Boolean(
+        val.storage_key && val.storage_key.startsWith('pending/')
+      );
+
+      if (hasDrive && !extractGoogleDriveFileId(val.google_drive_url ?? '')) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ['storage_key'],
-          message: 'Upload a valid PDF first',
+          path: ['google_drive_url'],
+          message: 'Enter a valid Google Drive file link',
+        });
+      } else if (!hasDrive && !hasStorage) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['google_drive_url'],
+          message: 'Provide a Google Drive view-only link or upload a PDF',
         });
       }
+
       if (!val.original_material_confirmed) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

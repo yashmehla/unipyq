@@ -173,7 +173,7 @@ export function ProfileForm({
           <option value="">Select institute</option>
           {filteredInstitutes.map((inst) => (
             <option key={inst.id} value={inst.id}>
-              {inst.short_name} — {inst.name}
+              {inst.short_name}: {inst.name}
             </option>
           ))}
         </select>

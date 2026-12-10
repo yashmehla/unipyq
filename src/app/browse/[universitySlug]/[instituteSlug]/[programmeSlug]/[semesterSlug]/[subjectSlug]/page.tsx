@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   return {
     title: subject
-      ? `${subject.subject_code} ${subject.subject_name} — PYQs & Notes`
+      ? `${subject.subject_code} ${subject.subject_name} - PYQs & Notes`
       : 'Subject Not Found',
     description: subject
       ? `Free PYQs, class notes, and curated videos for ${subject.subject_name} (${subject.subject_code}).`

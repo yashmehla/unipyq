@@ -10,6 +10,7 @@ import {
   extractYouTubeVideoId,
   fetchYouTubeOEmbed,
 } from '@/features/resources/youtube';
+import { extractGoogleDriveFileId } from '@/features/resources/google-drive';
 import { getStorageProvider } from '@/features/storage';
 import { isPdfMagicBytes } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -100,8 +101,10 @@ export async function POST(request: Request) {
     );
   }
 
-  let storageProviderName: 'r2' | 'b2' | 'supabase' | null = null;
+  let storageProviderName: 'r2' | 'b2' | 'supabase' | 'google_drive' | null =
+    null;
   let finalStorageKey: string | null = null;
+  let googleDriveFileId: string | null = null;
   let youtubeVideoId: string | null = null;
   let youtubeTitle: string | null = null;
   let youtubeChannel: string | null = null;
@@ -117,6 +120,15 @@ export async function POST(request: Request) {
     const oembed = await fetchYouTubeOEmbed(youtubeVideoId);
     youtubeTitle = oembed.title;
     youtubeChannel = oembed.channel;
+  } else if (input.google_drive_url) {
+    googleDriveFileId = extractGoogleDriveFileId(input.google_drive_url);
+    if (!googleDriveFileId) {
+      return NextResponse.json(
+        { error: 'Invalid Google Drive file URL' },
+        { status: 400 }
+      );
+    }
+    storageProviderName = 'google_drive';
   } else {
     const storage = getStorageProvider();
     storageProviderName = storage.name;
@@ -202,8 +214,9 @@ export async function POST(request: Request) {
       description: input.description ?? null,
       storage_provider: storageProviderName,
       storage_key: finalStorageKey,
+      google_drive_file_id: googleDriveFileId,
       file_size_bytes:
-        input.resource_type === 'video_link'
+        input.resource_type === 'video_link' || googleDriveFileId
           ? null
           : input.file_size_bytes ?? null,
       youtube_video_id: youtubeVideoId,

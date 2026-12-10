@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <DraftLegalBanner />
       <h1 className="text-2xl font-semibold text-neutral-900">
-        Privacy Policy (Draft — DPDP Act 2023)
+        Privacy Policy (Draft, DPDP Act 2023)
       </h1>
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-neutral-700">
         <p>

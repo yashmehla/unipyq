@@ -1,0 +1,140 @@
+import { z } from 'zod';
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getServerEnv } from '@/lib/env.server';
+import { verifyAdminPass } from '@/lib/security/admin-pass';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+
+const adminLoginSchema = z.object({
+  password: z.string().min(1, 'Password is required').max(256),
+});
+
+export async function POST(request: Request) {
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+
+  const rl = await checkRateLimit({
+    key: `admin_login:${ip}`,
+    maxRequests: 5,
+    windowSeconds: 900,
+  });
+
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Too many login attempts. Try again in 15 minutes.' },
+      { status: 429 }
+    );
+  }
+
+  const { ADMIN_EMAIL, ADMINPASS } = getServerEnv();
+  if (!ADMINPASS || ADMINPASS.length < 8) {
+    return NextResponse.json(
+      { error: 'Admin passkey is not configured on the server' },
+      { status: 503 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const parsed = adminLoginSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Password is required' },
+      { status: 400 }
+    );
+  }
+
+  if (!verifyAdminPass(parsed.data.password, ADMINPASS)) {
+    return NextResponse.json(
+      { error: 'Invalid admin password' },
+      { status: 401 }
+    );
+  }
+
+  const admin = createAdminClient();
+
+  // Find or create the superuser auth account
+  const { data: usersPage, error: listError } =
+    await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+
+  if (listError) {
+    return NextResponse.json(
+      { error: 'Failed to query auth users' },
+      { status: 500 }
+    );
+  }
+
+  let adminUser = usersPage.users.find(
+    (u) => u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  );
+
+  if (!adminUser) {
+    const { data: created, error: createError } =
+      await admin.auth.admin.createUser({
+        email: ADMIN_EMAIL,
+        password: ADMINPASS,
+        email_confirm: true,
+        user_metadata: { full_name: 'UniPYQ Superuser' },
+      });
+
+    if (createError || !created.user) {
+      return NextResponse.json(
+        { error: 'Failed to provision superuser account' },
+        { status: 500 }
+      );
+    }
+    adminUser = created.user;
+  } else {
+    // Keep Supabase auth password synced with ADMINPASS
+    await admin.auth.admin.updateUserById(adminUser.id, {
+      password: ADMINPASS,
+      email_confirm: true,
+    });
+  }
+
+  // Ensure active admin role exists in public.user_roles
+  const { data: existingRole } = await admin
+    .from('user_roles')
+    .select('id')
+    .eq('user_id', adminUser.id)
+    .eq('role', 'admin')
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (!existingRole) {
+    await admin.from('user_roles').insert({
+      user_id: adminUser.id,
+      role: 'admin',
+      is_active: true,
+    });
+  }
+
+  // Create real Supabase session cookies for the browser
+  const supabase = await createClient();
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email: ADMIN_EMAIL,
+    password: ADMINPASS,
+  });
+
+  if (signInError) {
+    return NextResponse.json(
+      { error: 'Could not establish session' },
+      { status: 500 }
+    );
+  }
+
+  await admin.from('audit_logs').insert({
+    actor_user_id: adminUser.id,
+    action: 'superuser_admin_login',
+    entity_type: 'user',
+    entity_id: adminUser.id,
+  });
+
+  return NextResponse.json({ ok: true });
+}

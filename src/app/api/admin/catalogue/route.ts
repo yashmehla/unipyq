@@ -93,6 +93,18 @@ const catalogueUpdateSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+const catalogueDeleteSchema = z.object({
+  kind: z.enum([
+    'university',
+    'institute',
+    'programme',
+    'scheme',
+    'semester',
+    'subject_offering',
+  ]),
+  id: z.string().uuid(),
+});
+
 async function authorizeAdmin() {
   const supabase = await createClient();
   const {
@@ -479,6 +491,26 @@ export async function PATCH(request: Request) {
     }
   }
 
+  if (parsed.data.kind === 'subject_offering') {
+    const { error: resourceSyncError } = await admin
+      .from('resources')
+      .update({
+        subject_code: parsed.data.subject_code,
+        subject_name: parsed.data.subject_name,
+      })
+      .eq('subject_offering_id', id);
+
+    if (resourceSyncError) {
+      return NextResponse.json(
+        {
+          error:
+            'The subject was updated, but its uploaded resources could not be synchronized',
+        },
+        { status: 500 }
+      );
+    }
+  }
+
   const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: `catalogue_update_${kind}`,
@@ -490,6 +522,209 @@ export async function PATCH(request: Request) {
   if (auditError) {
     return NextResponse.json(
       { error: 'Catalogue item was updated but the audit log could not be recorded' },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, id });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await authorizeAdmin();
+  if ('response' in auth) return auth.response;
+  const { admin, user, isSuperAdmin, instituteIds } = auth;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const parsed = catalogueDeleteSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Select a valid catalogue record to delete' },
+      { status: 400 }
+    );
+  }
+
+  const { kind, id } = parsed.data;
+  if (kind !== 'subject_offering' && !isSuperAdmin) {
+    return NextResponse.json(
+      { error: 'Only Superadmins may delete this catalogue record' },
+      { status: 403 }
+    );
+  }
+
+  let canonicalSubjectId: string | null = null;
+  if (kind === 'subject_offering') {
+    const { data: offering, error: offeringError } = await admin
+      .from('subject_offerings')
+      .select('institute_id, canonical_subject_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (offeringError) {
+      return NextResponse.json({ error: 'Could not load subject offering' }, { status: 500 });
+    }
+    if (!offering) {
+      return NextResponse.json({ error: 'Subject offering not found' }, { status: 404 });
+    }
+    if (!isSuperAdmin && (!offering.institute_id || !instituteIds.includes(offering.institute_id))) {
+      return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
+    }
+    canonicalSubjectId = offering.canonical_subject_id;
+  }
+
+  let referenceChecks;
+  if (kind === 'subject_offering') {
+    referenceChecks = await Promise.all([
+      admin
+        .from('resources')
+        .select('id', { count: 'exact', head: true })
+        .eq('subject_offering_id', id),
+    ]);
+  } else if (kind === 'institute') {
+    referenceChecks = await Promise.all([
+      admin.from('resources').select('id', { count: 'exact', head: true }).eq('institute_id', id),
+      admin.from('subject_offerings').select('id', { count: 'exact', head: true }).eq('institute_id', id),
+      admin.from('user_roles').select('id', { count: 'exact', head: true }).eq('institute_id', id),
+      admin.from('profiles').select('id', { count: 'exact', head: true }).eq('institute_id', id),
+    ]);
+  } else if (kind === 'scheme') {
+    referenceChecks = await Promise.all([
+      admin.from('resources').select('id', { count: 'exact', head: true }).eq('scheme_id', id),
+      admin.from('subject_offerings').select('id', { count: 'exact', head: true }).eq('scheme_id', id),
+      admin.from('semesters').select('id', { count: 'exact', head: true }).eq('scheme_id', id),
+      admin.from('profiles').select('id', { count: 'exact', head: true }).eq('scheme_id', id),
+    ]);
+  } else if (kind === 'programme') {
+    referenceChecks = await Promise.all([
+      admin.from('resources').select('id', { count: 'exact', head: true }).eq('programme_id', id),
+      admin.from('subject_offerings').select('id', { count: 'exact', head: true }).eq('programme_id', id),
+      admin.from('semesters').select('id', { count: 'exact', head: true }).eq('programme_id', id),
+      admin.from('profiles').select('id', { count: 'exact', head: true }).eq('programme_id', id),
+      admin.from('user_roles').select('id', { count: 'exact', head: true }).eq('programme_id', id),
+    ]);
+  } else if (kind === 'semester') {
+    const { data: semester, error: semesterError } = await admin
+      .from('semesters')
+      .select('programme_id, scheme_id, number')
+      .eq('id', id)
+      .maybeSingle();
+    if (semesterError) {
+      return NextResponse.json({ error: 'Could not load semester' }, { status: 500 });
+    }
+    if (!semester) {
+      return NextResponse.json({ error: 'Semester not found' }, { status: 404 });
+    }
+    referenceChecks = await Promise.all([
+      admin.from('subject_offerings').select('id', { count: 'exact', head: true }).eq('semester_id', id),
+      admin
+        .from('resources')
+        .select('id', { count: 'exact', head: true })
+        .eq('programme_id', semester.programme_id)
+        .eq('scheme_id', semester.scheme_id)
+        .eq('semester_number', semester.number),
+      admin
+        .from('profiles')
+        .select('id', { count: 'exact', head: true })
+        .eq('programme_id', semester.programme_id)
+        .eq('scheme_id', semester.scheme_id)
+        .eq('current_semester', semester.number),
+      admin
+        .from('user_roles')
+        .select('id', { count: 'exact', head: true })
+        .eq('programme_id', semester.programme_id)
+        .eq('semester_number', semester.number),
+    ]);
+  } else {
+    referenceChecks = await Promise.all([
+      admin.from('resources').select('id', { count: 'exact', head: true }).eq('university_id', id),
+      admin.from('subject_offerings').select('id', { count: 'exact', head: true }).eq('university_id', id),
+      admin.from('institutes').select('id', { count: 'exact', head: true }).eq('university_id', id),
+      admin.from('programmes').select('id', { count: 'exact', head: true }).eq('university_id', id),
+      admin.from('schemes').select('id', { count: 'exact', head: true }).eq('university_id', id),
+      admin.from('profiles').select('id', { count: 'exact', head: true }).eq('university_id', id),
+      admin.from('user_roles').select('id', { count: 'exact', head: true }).eq('university_id', id),
+    ]);
+  }
+
+  const referenceError = referenceChecks.find((result) => result.error);
+  if (referenceError?.error) {
+    return NextResponse.json({ error: 'Could not check whether the record is in use' }, { status: 500 });
+  }
+  if (referenceChecks.some((result) => (result.count ?? 0) > 0)) {
+    return NextResponse.json(
+      { error: 'This record is in use and cannot be deleted. Deactivate it instead to preserve existing data.' },
+      { status: 409 }
+    );
+  }
+
+  const table =
+    kind === 'subject_offering'
+      ? 'subject_offerings'
+      : kind === 'university'
+        ? 'universities'
+        : kind === 'institute'
+          ? 'institutes'
+          : kind === 'programme'
+            ? 'programmes'
+            : kind === 'scheme'
+              ? 'schemes'
+              : 'semesters';
+  const { data: deleted, error: deleteError } = await admin
+    .from(table)
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+
+  if (deleteError) {
+    return NextResponse.json(
+      { error: 'Could not delete the record because it is still referenced by other data' },
+      { status: 409 }
+    );
+  }
+  if (!deleted) {
+    return NextResponse.json({ error: 'Catalogue record not found' }, { status: 404 });
+  }
+
+  if (canonicalSubjectId) {
+    const { count, error: canonicalCountError } = await admin
+      .from('subject_offerings')
+      .select('id', { count: 'exact', head: true })
+      .eq('canonical_subject_id', canonicalSubjectId);
+    if (canonicalCountError) {
+      return NextResponse.json(
+        { error: 'Subject deleted, but could not check for its unused canonical record' },
+        { status: 500 }
+      );
+    }
+    if (count === 0) {
+      const { error: canonicalDeleteError } = await admin
+        .from('subjects')
+        .delete()
+        .eq('id', canonicalSubjectId);
+      if (canonicalDeleteError) {
+        return NextResponse.json(
+          { error: 'Subject deleted, but its unused canonical record could not be removed' },
+          { status: 500 }
+        );
+      }
+    }
+  }
+
+  const { error: auditError } = await admin.from('audit_logs').insert({
+    actor_user_id: user.id,
+    action: `catalogue_delete_${kind}`,
+    entity_type: kind,
+    entity_id: id,
+  });
+  if (auditError) {
+    return NextResponse.json(
+      { error: 'Record was deleted but the audit log could not be recorded' },
       { status: 500 }
     );
   }

@@ -72,10 +72,22 @@ BEGIN
     'pending', v_cr_user
   ) RETURNING id INTO v_pending_res;
 
+  -- TEST 1: the server-side service role can read moderation data.
+  SET LOCAL ROLE service_role;
+  PERFORM 1 FROM public.resources WHERE id = v_pending_res;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'FAIL: service_role could not read pending resources';
+  END IF;
+  PERFORM 1 FROM public.resource_reports LIMIT 1;
+  PERFORM 1 FROM public.platform_settings LIMIT 1;
+  PERFORM 1 FROM public.audit_logs LIMIT 1;
+  RESET ROLE;
+
   -- Student A creates a bookmark
   INSERT INTO public.bookmarks (user_id, resource_id) VALUES (v_student_a, v_approved_res);
 
-  -- TEST 1: Anonymous user can read approved, CANNOT read pending
+  -- TEST 2: Anonymous user can read approved, CANNOT read pending
   SET LOCAL ROLE anon;
   PERFORM set_config('request.jwt.claims', '{}', TRUE);
 
@@ -89,7 +101,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: anon was able to read pending resource!';
   END IF;
 
-  -- TEST 2: Student B CANNOT read Student A's bookmarks
+  -- TEST 3: Student B CANNOT read Student A's bookmarks
   SET LOCAL ROLE authenticated;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_student_b::TEXT, 'role', 'authenticated')::TEXT, TRUE);
 
@@ -98,7 +110,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: student B could read student A bookmarks!';
   END IF;
 
-  -- TEST 3: CR can insert pending within scope, CANNOT insert outside scope (wrong institute)
+  -- TEST 4: CR can insert pending within scope, CANNOT insert outside scope (wrong institute)
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_cr_user::TEXT, 'role', 'authenticated')::TEXT, TRUE);
 
   INSERT INTO public.resources (
@@ -135,7 +147,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: CR was able to upload outside assigned institute scope!';
   END IF;
 
-  -- TEST 4: CR CANNOT self-approve a resource
+  -- TEST 5: CR CANNOT self-approve a resource
   BEGIN
     UPDATE public.resources SET status = 'approved' WHERE id = v_pending_res;
     SELECT COUNT(*) INTO v_count FROM public.resources WHERE id = v_pending_res AND status = 'approved';

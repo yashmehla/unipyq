@@ -31,7 +31,7 @@ export default async function UniversityPage({ params }: Props) {
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[
-          { label: 'Browse', href: '/browse' },
+          { label: 'Browse', href: '/test/browse' },
           { label: university.short_name },
         ]}
       />
@@ -52,7 +52,7 @@ export default async function UniversityPage({ params }: Props) {
           {institutes.map((inst) => (
             <Link
               key={inst.id}
-              href={`/browse/${university.slug}/${inst.slug}`}
+              href={`/test/browse/${university.slug}/${inst.slug}`}
               className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
             >
               <div>

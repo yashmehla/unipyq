@@ -115,25 +115,25 @@ export default async function SubjectResourcesPage({
   const notes = resources.filter((r) => r.resource_type === 'note');
   const videos = resources.filter((r) => r.resource_type === 'video_link');
 
-  const baseHref = `/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${subject.slug}`;
+  const baseHref = `/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${subject.slug}`;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[
-          { label: 'Browse', href: '/browse' },
-          { label: university.short_name, href: `/browse/${university.slug}` },
+          { label: 'Browse', href: '/test/browse' },
+          { label: university.short_name, href: `/test/browse/${university.slug}` },
           {
             label: institute.short_name,
-            href: `/browse/${university.slug}/${institute.slug}`,
+            href: `/test/browse/${university.slug}/${institute.slug}`,
           },
           {
             label: programme.short_name,
-            href: `/browse/${university.slug}/${institute.slug}/${programme.slug}`,
+            href: `/test/browse/${university.slug}/${institute.slug}/${programme.slug}`,
           },
           {
             label: `Semester ${semNum}`,
-            href: `/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}`,
+            href: `/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}`,
           },
           { label: subject.subject_code },
         ]}
@@ -231,7 +231,7 @@ export default async function SubjectResourcesPage({
                   >
                     <div>
                       <Link
-                        href={`/resources/${r.id}`}
+                        href={`/test/resources/${r.id}`}
                         className="font-medium text-neutral-900 hover:text-emerald-700"
                       >
                         {r.title}
@@ -245,14 +245,14 @@ export default async function SubjectResourcesPage({
                     </div>
                     <div className="flex items-center gap-2">
                       <Link
-                        href={`/resources/${r.id}`}
+                        href={`/test/resources/${r.id}`}
                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                       >
                         Open
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>
                       <Link
-                        href={`/resources/${r.id}#report`}
+                        href={`/test/resources/${r.id}#report`}
                         title="Report this resource"
                         className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600"
                       >
@@ -279,7 +279,7 @@ export default async function SubjectResourcesPage({
                   >
                     <div>
                       <Link
-                        href={`/resources/${r.id}`}
+                        href={`/test/resources/${r.id}`}
                         className="font-medium text-neutral-900 hover:text-emerald-700"
                       >
                         {r.title}
@@ -294,7 +294,7 @@ export default async function SubjectResourcesPage({
                       </p>
                     </div>
                     <Link
-                      href={`/resources/${r.id}`}
+                      href={`/test/resources/${r.id}`}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                     >
                       Open
@@ -320,7 +320,7 @@ export default async function SubjectResourcesPage({
                   >
                     <div>
                       <Link
-                        href={`/resources/${r.id}`}
+                        href={`/test/resources/${r.id}`}
                         className="font-medium text-neutral-900 hover:text-emerald-700"
                       >
                         {r.title}
@@ -332,7 +332,7 @@ export default async function SubjectResourcesPage({
                       )}
                     </div>
                     <Link
-                      href={`/resources/${r.id}`}
+                      href={`/test/resources/${r.id}`}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                     >
                       Watch

@@ -92,7 +92,7 @@ export function ProfileForm({
       return;
     }
 
-    router.push('/');
+    router.push('/test');
     router.refresh();
   }
 

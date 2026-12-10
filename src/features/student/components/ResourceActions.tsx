@@ -24,7 +24,7 @@ export function ResourceActions({
   if (!isSignedIn) {
     return (
       <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-neutral-500">
-        <Link href="/login" className="font-medium text-emerald-700 underline">
+        <Link href="/test/login" className="font-medium text-emerald-700 underline">
           Sign in
         </Link>{' '}
         to bookmark this resource or track it in your solved checklist.

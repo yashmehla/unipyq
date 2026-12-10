@@ -55,7 +55,7 @@ export default async function SearchPage({ searchParams }: Props) {
       </p>
 
       <form
-        action="/search"
+        action="/test/search"
         method="GET"
         className="mt-6 grid gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:grid-cols-5"
       >
@@ -119,8 +119,8 @@ export default async function SearchPage({ searchParams }: Props) {
               {results.subjects.map((sub) => {
                 const href =
                   sub.university && sub.institute && sub.programme && sub.semester
-                    ? `/browse/${sub.university.slug}/${sub.institute.slug}/${sub.programme.slug}/sem-${sub.semester.number}/${sub.slug}`
-                    : '/browse';
+                    ? `/test/browse/${sub.university.slug}/${sub.institute.slug}/${sub.programme.slug}/sem-${sub.semester.number}/${sub.slug}`
+                    : '/test/browse';
 
                 return (
                   <Link
@@ -159,7 +159,7 @@ export default async function SearchPage({ searchParams }: Props) {
               {results.resources.map((r) => (
                 <Link
                   key={r.id}
-                  href={`/resources/${r.id}`}
+                  href={`/test/resources/${r.id}`}
                   className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
                 >
                   <div className="flex items-center justify-between gap-2">

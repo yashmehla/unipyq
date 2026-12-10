@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  const nextParam = searchParams.get('next') ?? '/';
+  const nextParam = searchParams.get('next') ?? '/test';
   const safeNext =
     nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/';
 
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
           .maybeSingle();
 
         if (!profile) {
-          return NextResponse.redirect(`${origin}/onboarding`);
+          return NextResponse.redirect(`${origin}/test/onboarding`);
         }
       }
 
@@ -33,5 +33,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  return NextResponse.redirect(`${origin}/test/login?error=auth_callback_failed`);
 }

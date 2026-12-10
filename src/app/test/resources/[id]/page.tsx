@@ -253,7 +253,7 @@ export default async function ResourceDetailPage({ params }: Props) {
             Spot a wrong paper, broken link, or copyright issue?
           </div>
           <Link
-            href={`/report?resourceId=${resource.id}`}
+            href={`/test/report?resourceId=${resource.id}`}
             className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
           >
             Report this resource

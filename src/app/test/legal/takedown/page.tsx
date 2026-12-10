@@ -33,7 +33,7 @@ export default function TakedownPage() {
         </p>
         <p>
           You can also use the{' '}
-          <Link href="/report" className="text-emerald-700 underline">
+          <Link href="/test/report" className="text-emerald-700 underline">
             Report Resource
           </Link>{' '}
           form on any resource page, and our moderation team will review and

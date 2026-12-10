@@ -9,7 +9,7 @@ export interface BreadcrumbItem {
 export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
   return (
     <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-neutral-500">
-      <Link href="/" className="hover:text-neutral-900">
+      <Link href="/test" className="hover:text-neutral-900">
         Home
       </Link>
       {items.map((item, idx) => (

@@ -66,15 +66,15 @@ export default async function SemesterSubjectsPage({ params }: Props) {
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[
-          { label: 'Browse', href: '/browse' },
-          { label: university.short_name, href: `/browse/${university.slug}` },
+          { label: 'Browse', href: '/test/browse' },
+          { label: university.short_name, href: `/test/browse/${university.slug}` },
           {
             label: institute.short_name,
-            href: `/browse/${university.slug}/${institute.slug}`,
+            href: `/test/browse/${university.slug}/${institute.slug}`,
           },
           {
             label: programme.short_name,
-            href: `/browse/${university.slug}/${institute.slug}/${programme.slug}`,
+            href: `/test/browse/${university.slug}/${institute.slug}/${programme.slug}`,
           },
           { label: `Semester ${semNum}` },
         ]}
@@ -96,7 +96,7 @@ export default async function SemesterSubjectsPage({ params }: Props) {
           {subjects.map((sub) => (
             <Link
               key={sub.id}
-              href={`/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}`}
+              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}`}
               className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
             >
               <div>

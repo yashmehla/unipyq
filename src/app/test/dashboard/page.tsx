@@ -111,7 +111,7 @@ export default async function StudentDashboardPage() {
       {!profile && (
         <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
           You haven&apos;t set your university/course yet.{' '}
-          <Link href="/onboarding" className="font-semibold underline">
+          <Link href="/test/onboarding" className="font-semibold underline">
             Complete your academic profile
           </Link>
           .
@@ -174,7 +174,7 @@ export default async function StudentDashboardPage() {
             {recentFeed.map((r) => (
               <Link
                 key={r.id}
-                href={`/resources/${r.id}`}
+                href={`/test/resources/${r.id}`}
                 className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
               >
                 <div className="flex items-center justify-between text-xs">
@@ -205,7 +205,7 @@ export default async function StudentDashboardPage() {
               {bookmarkedResources.map((r) => (
                 <Link
                   key={r.id}
-                  href={`/resources/${r.id}`}
+                  href={`/test/resources/${r.id}`}
                   className="block rounded-xl border border-neutral-200 bg-white p-3.5 text-sm hover:border-emerald-500"
                 >
                   <span className="font-mono text-xs text-emerald-700">
@@ -232,7 +232,7 @@ export default async function StudentDashboardPage() {
               {solvedResources.map((r) => (
                 <Link
                   key={r.id}
-                  href={`/resources/${r.id}`}
+                  href={`/test/resources/${r.id}`}
                   className="block rounded-xl border border-neutral-200 bg-white p-3.5 text-sm hover:border-emerald-500"
                 >
                   <span className="font-mono text-xs text-emerald-700">

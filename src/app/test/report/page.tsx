@@ -31,7 +31,7 @@ export default async function ReportPage({ searchParams }: Props) {
           <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-6 text-sm text-neutral-600">
             Open any resource page and click{' '}
             <strong>Report this resource</strong>, or{' '}
-            <Link href="/browse" className="text-emerald-700 underline">
+            <Link href="/test/browse" className="text-emerald-700 underline">
               browse the archive
             </Link>
             .

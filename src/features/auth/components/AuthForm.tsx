@@ -49,7 +49,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
-      router.push('/');
+      router.push('/test');
       router.refresh();
       return;
     }
@@ -58,7 +58,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       email: values.email,
       password: values.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/test/onboarding`,
       },
     });
 
@@ -68,7 +68,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     }
 
     if (data.session) {
-      router.push('/onboarding');
+      router.push('/test/onboarding');
       router.refresh();
     } else {
       setInfoMessage(
@@ -205,7 +205,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           <>
             New here?{' '}
             <Link
-              href="/signup"
+              href="/test/signup"
               className="font-medium text-emerald-700 hover:underline"
             >
               Create an account
@@ -215,7 +215,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           <>
             Already have an account?{' '}
             <Link
-              href="/login"
+              href="/test/login"
               className="font-medium text-emerald-700 hover:underline"
             >
               Sign in

@@ -9,19 +9,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/browse', '/search', '/resources/', '/legal/'],
-        disallow: [
-          '/api/',
-          '/admin',
-          '/moderation',
-          '/upload',
-          '/dashboard',
-          '/onboarding',
-          '/login',
-          '/signup',
-          '/report',
-          '/auth/',
-        ],
+        allow: ['/'],
+        disallow: ['/test/', '/api/', '/auth/'],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

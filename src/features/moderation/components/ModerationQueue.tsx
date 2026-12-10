@@ -142,7 +142,7 @@ export function ModerationQueue({
                   </div>
 
                   <Link
-                    href={`/resources/${r.id}`}
+                    href={`/test/resources/${r.id}`}
                     target="_blank"
                     className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
                   >
@@ -215,7 +215,7 @@ export function ModerationQueue({
                     {rep.reason.replace('_', ' ')}
                   </span>
                   <Link
-                    href={`/resources/${rep.resource_id}`}
+                    href={`/test/resources/${rep.resource_id}`}
                     className="text-xs font-medium text-emerald-700 underline"
                   >
                     View resource

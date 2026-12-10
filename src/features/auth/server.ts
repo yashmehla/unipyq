@@ -39,7 +39,7 @@ export async function getAuthSession() {
 export async function requireUser() {
   const session = await getAuthSession();
   if (!session.user) {
-    redirect('/login');
+    redirect('/test/login');
   }
   return session;
 }
@@ -49,7 +49,7 @@ export async function requireCrOrModerator() {
   const isMod = hasModeratorOrAdminRole(session.roles);
   const crScopes = getActiveCrScopes(session.roles);
   if (!isMod && crScopes.length === 0) {
-    redirect('/');
+    redirect('/test');
   }
   return { ...session, isMod, crScopes };
 }
@@ -57,7 +57,7 @@ export async function requireCrOrModerator() {
 export async function requireModeratorOrAdmin() {
   const session = await requireUser();
   if (!hasModeratorOrAdminRole(session.roles)) {
-    redirect('/');
+    redirect('/test');
   }
   return session;
 }
@@ -65,7 +65,7 @@ export async function requireModeratorOrAdmin() {
 export async function requireAdmin() {
   const session = await requireUser();
   if (!hasAdminRole(session.roles)) {
-    redirect('/');
+    redirect('/test');
   }
   return session;
 }

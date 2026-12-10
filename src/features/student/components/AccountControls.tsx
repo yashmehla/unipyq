@@ -14,7 +14,7 @@ export function AccountControls() {
   async function handleSignOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push('/');
+    router.push('/test');
     router.refresh();
   }
 
@@ -23,7 +23,7 @@ export function AccountControls() {
     try {
       const res = await fetch('/api/account/delete', { method: 'POST' });
       if (res.ok) {
-        router.push('/');
+        router.push('/test');
         router.refresh();
       }
     } finally {
@@ -34,7 +34,7 @@ export function AccountControls() {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Link
-        href="/onboarding"
+        href="/test/onboarding"
         className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
       >
         <UserCog className="h-3.5 w-3.5" />

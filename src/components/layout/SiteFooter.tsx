@@ -27,16 +27,16 @@ export function SiteFooter() {
             browse).
           </p>
           <div className="flex flex-wrap gap-4">
-            <Link href="/legal/privacy" className="hover:text-neutral-900">
+            <Link href="/test/legal/privacy" className="hover:text-neutral-900">
               Privacy Policy
             </Link>
-            <Link href="/legal/terms" className="hover:text-neutral-900">
+            <Link href="/test/legal/terms" className="hover:text-neutral-900">
               Terms of Use
             </Link>
-            <Link href="/legal/takedown" className="hover:text-neutral-900">
+            <Link href="/test/legal/takedown" className="hover:text-neutral-900">
               Copyright &amp; Takedown
             </Link>
-            <Link href="/legal/disclaimer" className="hover:text-neutral-900">
+            <Link href="/test/legal/disclaimer" className="hover:text-neutral-900">
               Disclaimer
             </Link>
           </div>

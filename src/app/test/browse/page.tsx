@@ -34,7 +34,7 @@ export default async function BrowseUniversitiesPage() {
           {universities.map((u) => (
             <Link
               key={u.id}
-              href={`/browse/${u.slug}`}
+              href={`/test/browse/${u.slug}`}
               className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
             >
               <div>

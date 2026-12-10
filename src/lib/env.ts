@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const publicEnvSchema = z.object({
-  NEXT_PUBLIC_SITE_URL: z.string().url().default('http://localhost:3000'),
+  NEXT_PUBLIC_SITE_URL: z.string().url().default('https://unipyq.thecodelabs.org'),
   NEXT_PUBLIC_SITE_NAME: z.string().default('UniPYQ'),
   NEXT_PUBLIC_TAKEDOWN_EMAIL: z.string().email().default('codelabs@jmit.ac.in'),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),

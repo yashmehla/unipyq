@@ -18,7 +18,7 @@ export async function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-neutral-200/80 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
-          href="/"
+          href="/test"
           className="flex h-12 w-40 items-center overflow-hidden focus:outline-none sm:w-48"
           aria-label="UniPYQ Home"
         >
@@ -37,7 +37,7 @@ export async function SiteHeader() {
           className="flex items-center gap-1 sm:gap-2"
         >
           <Link
-            href="/browse"
+            href="/test/browse"
             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-900"
           >
             <BookOpen className="h-4 w-4 text-emerald-600" />
@@ -45,7 +45,7 @@ export async function SiteHeader() {
           </Link>
 
           <Link
-            href="/search"
+            href="/test/search"
             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-900"
           >
             <Search className="h-4 w-4 text-emerald-600" />
@@ -54,7 +54,7 @@ export async function SiteHeader() {
 
           {(isCr || isMod) && (
             <Link
-              href="/upload"
+              href="/test/upload"
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-900"
             >
               <Upload className="h-4 w-4 text-emerald-600" />
@@ -64,7 +64,7 @@ export async function SiteHeader() {
 
           {isMod && (
             <Link
-              href="/moderation"
+              href="/test/moderation"
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-900"
             >
               <Shield className="h-4 w-4 text-emerald-600" />
@@ -74,7 +74,7 @@ export async function SiteHeader() {
 
           {isAdmin && (
             <Link
-              href="/admin"
+              href="/test/admin"
               className="hidden rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-900 md:inline-flex"
             >
               Admin
@@ -83,7 +83,7 @@ export async function SiteHeader() {
 
           {user ? (
             <Link
-              href="/dashboard"
+              href="/test/dashboard"
               className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-neutral-100"
             >
               <User className="h-4 w-4 text-emerald-600" />
@@ -91,7 +91,7 @@ export async function SiteHeader() {
             </Link>
           ) : (
             <Link
-              href="/login"
+              href="/test/login"
               className="inline-flex items-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-emerald-700"
             >
               Sign in

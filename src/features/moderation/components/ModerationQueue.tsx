@@ -132,7 +132,9 @@ export function ModerationQueue({
           className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
           role="alert"
         >
-          Moderation data could not be loaded: {queueError}
+          Moderation data could not be loaded: {queueError} Apply
+          `0007_service_role_grants.sql` in Supabase SQL Editor and verify the
+          server uses the `service_role` key.
         </p>
       )}
 

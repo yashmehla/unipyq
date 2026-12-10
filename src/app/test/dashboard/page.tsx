@@ -1,12 +1,20 @@
 import Link from 'next/link';
 import { Bookmark, BookOpen, CheckCircle2, FileText } from 'lucide-react';
 import { requireUser } from '@/features/auth/server';
+import {
+  getActiveCrScopes,
+  hasAdminRole,
+  hasModeratorOrAdminRole,
+} from '@/features/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { AccountControls } from '@/features/student/components/AccountControls';
 import type { Resource, SubjectOffering } from '@/types/database';
 
 export default async function StudentDashboardPage() {
-  const { user, profile } = await requireUser();
+  const { user, profile, roles } = await requireUser();
+  const isAdmin = hasAdminRole(roles);
+  const isMod = hasModeratorOrAdminRole(roles);
+  const isCr = getActiveCrScopes(roles).length > 0;
   const supabase = await createClient();
 
   // Fetch user's private bookmarks and solved checklist
@@ -95,14 +103,65 @@ export default async function StudentDashboardPage() {
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div className="flex flex-col justify-between gap-4 border-b border-neutral-200 pb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-neutral-900">
-            {profile ? `Welcome, ${profile.full_name}` : 'Student Dashboard'}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-neutral-900">
+              {profile
+                ? `Welcome, ${profile.full_name}`
+                : isAdmin
+                  ? 'Superuser Account'
+                  : 'Student Dashboard'}
+            </h1>
+            {isAdmin && (
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
+                Admin
+              </span>
+            )}
+            {isMod && !isAdmin && (
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
+                Moderator
+              </span>
+            )}
+            {isCr && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-amber-800">
+                CR
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-neutral-600">
             {profile?.current_semester
               ? `Personalised feed for Semester ${profile.current_semester}`
-              : 'Complete your academic profile to unlock your personalised semester feed.'}
+              : isAdmin
+                ? 'Signed in with full administrator privileges.'
+                : 'Complete your academic profile to unlock your personalised semester feed.'}
           </p>
+          {(isAdmin || isMod || isCr) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {isAdmin && (
+                <Link
+                  href="/test/admin"
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                >
+                  Open Admin Console
+                </Link>
+              )}
+              {isMod && (
+                <Link
+                  href="/test/moderation"
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+                >
+                  Open Moderation Queue
+                </Link>
+              )}
+              {(isCr || isMod) && (
+                <Link
+                  href="/test/upload"
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+                >
+                  Open Upload Dashboard
+                </Link>
+              )}
+            </div>
+          )}
         </div>
 
         <AccountControls />

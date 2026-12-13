@@ -9,6 +9,7 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
   >('wrong_paper');
   const [details, setDetails] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  const [website, setWebsite] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -27,6 +28,7 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
           reason,
           details,
           reporter_contact_email: contactEmail,
+          website,
         }),
       });
       const json = (await res.json()) as { error?: string };
@@ -56,6 +58,18 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
       onSubmit={handleSubmit}
       className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
     >
+      {/* Honeypot field hidden from human users */}
+      <div className="sr-only" aria-hidden="true">
+        <label htmlFor="report-website">Website</label>
+        <input
+          id="report-website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+        />
+      </div>
       <div>
         <label className="block text-sm font-medium text-neutral-700">
           Reason

@@ -7,7 +7,7 @@ const cspDirectives = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://cdn.jsdelivr.net",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://cdn.jsdelivr.net https://*.thecodelabs.org https://*.workers.dev",
   "frame-src 'self' https://www.youtube-nocookie.com https://drive.google.com https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://*.supabase.co blob:",
   "object-src 'self' blob:",
   "base-uri 'self'",

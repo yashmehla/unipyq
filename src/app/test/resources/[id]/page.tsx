@@ -12,6 +12,7 @@ import {
   getGoogleDriveViewUrl,
 } from '@/features/resources/google-drive';
 import { getYouTubeNoCookieEmbedUrl } from '@/features/resources/youtube';
+import { PdfViewer } from '@/features/resources/components/PdfViewer';
 import { ResourceActions } from '@/features/student/components/ResourceActions';
 import type { Resource } from '@/types/database';
 
@@ -98,7 +99,7 @@ export default async function ResourceDetailPage({ params }: Props) {
   const drivePreviewUrl = resource.google_drive_file_id && !isManagedDriveFile
     ? getGoogleDrivePreviewUrl(resource.google_drive_file_id)
     : null;
-  const driveViewUrl = resource.google_drive_file_id && !isManagedDriveFile
+  const driveViewUrl = resource.google_drive_file_id
     ? getGoogleDriveViewUrl(resource.google_drive_file_id)
     : null;
 
@@ -164,18 +165,8 @@ export default async function ResourceDetailPage({ params }: Props) {
           />
         </div>
 
-        {driveViewUrl ? (
-          <a
-            href={driveViewUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
-          >
-            <ExternalLink className="h-4 w-4" />
-            Open in Google Drive
-          </a>
-        ) : (
-          fileReadUrl && (
+        <div className="flex flex-wrap items-center gap-2">
+          {fileReadUrl && (
             <a
               href={
                 resource.storage_provider === 'google_drive'
@@ -190,8 +181,19 @@ export default async function ResourceDetailPage({ params }: Props) {
               <Download className="h-4 w-4" />
               Download PDF
             </a>
-          )
-        )}
+          )}
+          {driveViewUrl && (
+            <a
+              href={driveViewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+            >
+              <ExternalLink className="h-4 w-4" />
+              Open in Google Drive
+            </a>
+          )}
+        </div>
       </div>
 
       {resource.description && (
@@ -225,6 +227,8 @@ export default async function ResourceDetailPage({ params }: Props) {
               </a>
             </div>
           </div>
+        ) : fileReadUrl ? (
+          <PdfViewer fileUrl={fileReadUrl} title={resource.title} />
         ) : drivePreviewUrl ? (
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
             <iframe
@@ -232,14 +236,6 @@ export default async function ResourceDetailPage({ params }: Props) {
               title={resource.title}
               allow="autoplay"
               className="h-[78vh] w-full"
-            />
-          </div>
-        ) : fileReadUrl ? (
-          <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
-            <iframe
-              src={`${fileReadUrl}#toolbar=1`}
-              title={resource.title}
-              className="h-[75vh] w-full"
             />
           </div>
         ) : (

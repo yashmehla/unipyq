@@ -4,18 +4,33 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileUp, Link2, Loader2, Youtube } from 'lucide-react';
 import { MAX_PDF_BYTES } from '@/lib/security/pdf';
-import type { SubjectOffering } from '@/types/database';
+import type { Institute, SubjectOffering } from '@/types/database';
+
+type EnrichedOffering = SubjectOffering & {
+  institute?: { short_name: string } | null;
+  programme?: { short_name: string } | null;
+  semester?: { number: number } | null;
+};
 
 interface UploadFormProps {
-  offerings: SubjectOffering[];
+  offerings: EnrichedOffering[];
+  institutes?: Institute[];
+  canSelectInstitute?: boolean;
 }
 
-export function UploadForm({ offerings }: UploadFormProps) {
+export function UploadForm({
+  offerings,
+  institutes = [],
+  canSelectInstitute = false,
+}: UploadFormProps) {
   const router = useRouter();
   const [resourceType, setResourceType] = useState<'pyq' | 'note' | 'video_link'>('pyq');
   const [fileSource, setFileSource] = useState<'drive' | 'upload'>('drive');
   const [offeringId, setOfferingId] = useState(offerings[0]?.id ?? '');
   const [scope, setScope] = useState<'university' | 'institute'>('university');
+  const [instituteId, setInstituteId] = useState(
+    offerings[0]?.institute_id ?? institutes[0]?.id ?? ''
+  );
   const [examType, setExamType] = useState<'end_sem' | 'mid_sem' | 'reappear' | 'supplementary'>('end_sem');
   const [sessionLabel, setSessionLabel] = useState('');
   const [examYear, setExamYear] = useState(String(new Date().getFullYear()));
@@ -222,6 +237,10 @@ export function UploadForm({ offerings }: UploadFormProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           subject_offering_id: offeringId,
+          institute_id:
+            canSelectInstitute && scope === 'institute' && instituteId
+              ? instituteId
+              : undefined,
           resource_type: resourceType,
           scope,
           pyq_exam_type: resourceType === 'pyq' ? examType : undefined,
@@ -321,13 +340,29 @@ export function UploadForm({ offerings }: UploadFormProps) {
           </label>
           <select
             value={offeringId}
-            onChange={(e) => setOfferingId(e.target.value)}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              setOfferingId(nextId);
+              const nextOffering = offerings.find((o) => o.id === nextId);
+              if (nextOffering) {
+                const matchingInst = institutes.find(
+                  (i) => i.university_id === nextOffering.university_id
+                );
+                setInstituteId(
+                  nextOffering.institute_id ?? matchingInst?.id ?? ''
+                );
+              }
+            }}
             required
             className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
           >
             {offerings.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.subject_code}: {o.subject_name}
+                {o.programme?.short_name ? ` (${o.programme.short_name}` : ''}
+                {o.semester?.number ? ` · Sem ${o.semester.number}` : ''}
+                {o.institute?.short_name ? ` · ${o.institute.short_name}` : ''}
+                {o.programme?.short_name ? ')' : ''}
               </option>
             ))}
           </select>
@@ -377,6 +412,37 @@ export function UploadForm({ offerings }: UploadFormProps) {
           </div>
         )}
       </div>
+
+      {canSelectInstitute && scope === 'institute' && (
+        <div>
+          <label className="block text-sm font-medium text-neutral-700">
+            Institute (for institute-only resource)
+          </label>
+          <select
+            required
+            value={instituteId}
+            onChange={(e) => setInstituteId(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">Select institute</option>
+            {institutes
+              .filter((inst) => {
+                const selectedOffering = offerings.find(
+                  (o) => o.id === offeringId
+                );
+                return (
+                  !selectedOffering ||
+                  inst.university_id === selectedOffering.university_id
+                );
+              })
+              .map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.short_name}: {inst.name}
+                </option>
+              ))}
+          </select>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="sm:col-span-2">

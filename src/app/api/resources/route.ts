@@ -255,6 +255,42 @@ export async function POST(request: Request) {
   let approvedAt: string | null = null;
   const isMod = hasModeratorOrAdminRole(roles);
 
+  let resolvedInstituteId: string | null = offering.institute_id as string | null;
+  if (input.scope === 'institute') {
+    if (isMod && input.institute_id) {
+      const { data: targetInst } = await supabase
+        .from('institutes')
+        .select('id')
+        .eq('id', input.institute_id)
+        .eq('university_id', offering.university_id)
+        .maybeSingle();
+      if (!targetInst) {
+        return NextResponse.json(
+          { error: 'Selected institute does not belong to this university.' },
+          { status: 400 }
+        );
+      }
+      resolvedInstituteId = targetInst.id as string;
+    } else if (!resolvedInstituteId) {
+      const matchingCr = roles.find(
+        (r) =>
+          r.role === 'cr' &&
+          r.is_active &&
+          r.institute_id !== null &&
+          (r.programme_id === null || r.programme_id === offering.programme_id) &&
+          (r.semester_number === null || r.semester_number === semesterNumber)
+      );
+      resolvedInstituteId = matchingCr?.institute_id ?? null;
+    }
+
+    if (!resolvedInstituteId) {
+      return NextResponse.json(
+        { error: 'Select an institute for institute-only resources.' },
+        { status: 400 }
+      );
+    }
+  }
+
   if (!isMod && input.resource_type === 'pyq') {
     const adminClient = createAdminClient();
     const { data: setting } = await adminClient
@@ -298,7 +334,7 @@ export async function POST(request: Request) {
     .insert({
       subject_offering_id: offering.id,
       university_id: offering.university_id,
-      institute_id: offering.institute_id,
+      institute_id: resolvedInstituteId,
       programme_id: offering.programme_id,
       scheme_id: offering.scheme_id,
       semester_number: semesterNumber,

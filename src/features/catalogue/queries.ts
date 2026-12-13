@@ -113,7 +113,8 @@ export async function getSemestersByProgramme(
     .from('semesters')
     .select('*, scheme:schemes(*)')
     .eq('programme_id', programmeId)
-    .order('number');
+    .order('number', { ascending: true })
+    .order('label', { ascending: true });
   return (
     (data as (Semester & { scheme?: Scheme | null })[] | null) ?? []
   );

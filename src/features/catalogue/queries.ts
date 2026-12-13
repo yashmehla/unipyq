@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { createPublicClient } from '@/lib/supabase/server';
 import { normalizeSubjectCode, tokenizeSubjectQuery } from './search-tokens';
 import type {
@@ -30,19 +31,19 @@ export async function getUniversities(): Promise<University[]> {
   return (data as University[] | null) ?? [];
 }
 
-export async function getUniversityBySlug(
-  slug: string
-): Promise<University | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('universities')
-    .select('*')
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .maybeSingle();
-  return (data as University | null) ?? null;
-}
+export const getUniversityBySlug = cache(
+  async (slug: string): Promise<University | null> => {
+    if (!isSupabaseConfigured()) return null;
+    const supabase = createPublicClient();
+    const { data } = await supabase
+      .from('universities')
+      .select('*')
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .maybeSingle();
+    return (data as University | null) ?? null;
+  }
+);
 
 export async function getInstitutesByUniversity(
   universityId: string
@@ -58,21 +59,20 @@ export async function getInstitutesByUniversity(
   return (data as Institute[] | null) ?? [];
 }
 
-export async function getInstituteBySlug(
-  universityId: string,
-  slug: string
-): Promise<Institute | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('institutes')
-    .select('*')
-    .eq('university_id', universityId)
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .maybeSingle();
-  return (data as Institute | null) ?? null;
-}
+export const getInstituteBySlug = cache(
+  async (universityId: string, slug: string): Promise<Institute | null> => {
+    if (!isSupabaseConfigured()) return null;
+    const supabase = createPublicClient();
+    const { data } = await supabase
+      .from('institutes')
+      .select('*')
+      .eq('university_id', universityId)
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .maybeSingle();
+    return (data as Institute | null) ?? null;
+  }
+);
 
 export async function getProgrammesByUniversity(
   universityId: string
@@ -88,21 +88,20 @@ export async function getProgrammesByUniversity(
   return (data as Programme[] | null) ?? [];
 }
 
-export async function getProgrammeBySlug(
-  universityId: string,
-  slug: string
-): Promise<Programme | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('programmes')
-    .select('*')
-    .eq('university_id', universityId)
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .maybeSingle();
-  return (data as Programme | null) ?? null;
-}
+export const getProgrammeBySlug = cache(
+  async (universityId: string, slug: string): Promise<Programme | null> => {
+    if (!isSupabaseConfigured()) return null;
+    const supabase = createPublicClient();
+    const { data } = await supabase
+      .from('programmes')
+      .select('*')
+      .eq('university_id', universityId)
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .maybeSingle();
+    return (data as Programme | null) ?? null;
+  }
+);
 
 export async function getSemestersByProgramme(
   programmeId: string

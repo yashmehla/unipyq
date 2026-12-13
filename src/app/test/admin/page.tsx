@@ -1,6 +1,8 @@
+import Link from 'next/link';
 import { requireAdminConsole } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
+import { AdminOperationsPanel } from '@/features/admin/components/AdminOperationsPanel';
 import type {
   Institute,
   Programme,
@@ -103,6 +105,41 @@ export default async function AdminPage() {
         .limit(30)
     : Promise.resolve({ data: [], error: null });
 
+  const nowIso = new Date().toISOString();
+  let approvedCountQuery = admin
+    .from('resources')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'approved');
+  let pendingCountQuery = admin
+    .from('resources')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'pending');
+  let crCountQuery = admin
+    .from('user_roles')
+    .select('id', { count: 'exact', head: true })
+    .eq('role', 'cr')
+    .eq('is_active', true);
+
+  if (!isSuperAdmin) {
+    approvedCountQuery = approvedCountQuery.in('institute_id', managedInstituteIds);
+    pendingCountQuery = pendingCountQuery.in('institute_id', managedInstituteIds);
+    crCountQuery = crCountQuery.in('institute_id', managedInstituteIds);
+  }
+
+  const openReportsQuery = isSuperAdmin
+    ? admin
+        .from('resource_reports')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'open')
+    : Promise.resolve({ count: 0 });
+  const expiredSessionsQuery = isSuperAdmin
+    ? admin
+        .from('resource_upload_sessions')
+        .select('id', { count: 'exact', head: true })
+        .is('consumed_at', null)
+        .lt('expires_at', nowIso)
+    : Promise.resolve({ count: 0 });
+
   const [
     { data: setting, error: settingError },
     { data: roles, error: rolesError },
@@ -113,6 +150,11 @@ export default async function AdminPage() {
     subjectOfferings,
     { data: profiles, error: profilesError },
     authUsers,
+    { count: approvedResourcesCount },
+    { count: pendingResourcesCount },
+    { count: openReportsCount },
+    { count: activeCrCount },
+    { count: expiredSessionsCount },
   ] = await Promise.all([
     settingsQuery,
     rolesQuery,
@@ -128,6 +170,11 @@ export default async function AdminPage() {
           .select('id')
           .in('institute_id', managedInstituteIds),
     listRecentUsers(admin),
+    approvedCountQuery,
+    pendingCountQuery,
+    openReportsQuery,
+    crCountQuery,
+    expiredSessionsQuery,
   ]);
 
   const queryError = [
@@ -189,11 +236,65 @@ export default async function AdminPage() {
                     .join(', ')}.`}
             </p>
           </div>
-          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-100">
-            {isSuperAdmin ? 'Superadmin' : 'Institute admin'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/test/upload"
+              className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+            >
+              Upload Material
+            </Link>
+            <Link
+              href="/test/moderation"
+              className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+            >
+              Moderation Queue
+            </Link>
+            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-100">
+              {isSuperAdmin ? 'Superadmin' : 'Institute admin'}
+            </span>
+          </div>
         </div>
       </header>
+
+      <section
+        aria-label="Platform overview"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+      >
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-xs font-medium text-neutral-500">Approved Resources</p>
+          <p className="mt-1 text-2xl font-semibold text-neutral-900">
+            {approvedResourcesCount ?? 0}
+          </p>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-xs font-medium text-neutral-500">Pending Review</p>
+          <p className="mt-1 text-2xl font-semibold text-amber-700">
+            {pendingResourcesCount ?? 0}
+          </p>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-xs font-medium text-neutral-500">Active CRs</p>
+          <p className="mt-1 text-2xl font-semibold text-neutral-900">
+            {activeCrCount ?? 0}
+          </p>
+        </div>
+        {isSuperAdmin && (
+          <>
+            <div className="rounded-xl border border-neutral-200 bg-white p-4">
+              <p className="text-xs font-medium text-neutral-500">Open Reports</p>
+              <p className="mt-1 text-2xl font-semibold text-red-700">
+                {openReportsCount ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-neutral-200 bg-white p-4">
+              <p className="text-xs font-medium text-neutral-500">Expired Sessions</p>
+              <p className="mt-1 text-2xl font-semibold text-neutral-900">
+                {expiredSessionsCount ?? 0}
+              </p>
+            </div>
+          </>
+        )}
+      </section>
 
       <div className="mt-6">
         <AdminConsole
@@ -210,6 +311,13 @@ export default async function AdminPage() {
           subjectOfferings={subjectOfferings}
         />
       </div>
+
+      {isSuperAdmin && (
+        <AdminOperationsPanel
+          subjectOfferings={subjectOfferings}
+          expiredSessionsCount={expiredSessionsCount ?? 0}
+        />
+      )}
     </main>
   );
 }

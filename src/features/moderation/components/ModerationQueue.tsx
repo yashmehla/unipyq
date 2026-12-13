@@ -34,6 +34,9 @@ export function ModerationQueue({
 }: ModerationQueueProps) {
   const router = useRouter();
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkReason, setBulkReason] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'submissions' | 'reports' | 'resources'>(
     'submissions'
@@ -74,6 +77,76 @@ export function ModerationQueue({
       });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.length === pendingResources.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingResources.map((r) => r.id));
+    }
+  }
+
+  async function handleBulkAction(action: 'approve' | 'reject') {
+    if (selectedIds.length === 0) return;
+    if (action === 'reject' && !bulkReason.trim()) {
+      setFeedback({
+        message: 'Enter a bulk rejection reason before rejecting selected items.',
+        isError: true,
+      });
+      return;
+    }
+
+    setBulkBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/moderation/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resource_ids: selectedIds,
+          action,
+          reason: bulkReason.trim() || undefined,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        succeeded?: number;
+        failed?: { id: string; error: string }[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Bulk moderation failed.',
+          isError: true,
+        });
+      } else {
+        const failedCount = json.failed?.length ?? 0;
+        setFeedback({
+          message:
+            failedCount > 0
+              ? `${json.succeeded ?? 0} ${action}d, ${failedCount} failed.`
+              : `${json.succeeded ?? selectedIds.length} resource(s) ${action}d.`,
+          isError: failedCount > 0,
+        });
+        setSelectedIds([]);
+        setBulkReason('');
+        router.refresh();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error during bulk moderation.',
+        isError: true,
+      });
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -129,6 +202,76 @@ export function ModerationQueue({
       });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.length === pendingResources.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingResources.map((r) => r.id));
+    }
+  }
+
+  async function handleBulkAction(action: 'approve' | 'reject') {
+    if (selectedIds.length === 0) return;
+    if (action === 'reject' && !bulkReason.trim()) {
+      setFeedback({
+        message: 'Enter a bulk rejection reason before rejecting selected items.',
+        isError: true,
+      });
+      return;
+    }
+
+    setBulkBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/moderation/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resource_ids: selectedIds,
+          action,
+          reason: bulkReason.trim() || undefined,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        succeeded?: number;
+        failed?: { id: string; error: string }[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Bulk moderation failed.',
+          isError: true,
+        });
+      } else {
+        const failedCount = json.failed?.length ?? 0;
+        setFeedback({
+          message:
+            failedCount > 0
+              ? `${json.succeeded ?? 0} ${action}d, ${failedCount} failed.`
+              : `${json.succeeded ?? selectedIds.length} resource(s) ${action}d.`,
+          isError: failedCount > 0,
+        });
+        setSelectedIds([]);
+        setBulkReason('');
+        router.refresh();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error during bulk moderation.',
+        isError: true,
+      });
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -188,9 +331,56 @@ export function ModerationQueue({
       {activeTab === 'submissions' && (
         <>
       <section>
-        <h2 className="text-lg font-semibold text-neutral-900">
-          Pending Submissions ({pendingResources.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-neutral-900">
+            Pending Submissions ({pendingResources.length})
+          </h2>
+          {pendingResources.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleSelectAll}
+              className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              {selectedIds.length === pendingResources.length
+                ? 'Deselect all'
+                : 'Select all'}
+            </button>
+          )}
+        </div>
+        {pendingResources.length > 0 && selectedIds.length > 0 && (
+          <div className="mt-3 flex flex-col gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:flex-row sm:items-center">
+            <span className="text-xs font-semibold text-neutral-700">
+              {selectedIds.length} selected
+            </span>
+            <input
+              type="text"
+              placeholder="Bulk rejection reason (required for Reject Selected)"
+              value={bulkReason}
+              onChange={(e) => setBulkReason(e.target.value)}
+              className="flex-1 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => handleBulkAction('approve')}
+                className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Approve Selected
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy || !bulkReason.trim()}
+                onClick={() => handleBulkAction('reject')}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Reject Selected
+              </button>
+            </div>
+          </div>
+        )}
         {pendingResources.length === 0 ? (
           <p className="mt-3 text-sm text-neutral-500">
             No pending submissions in the queue. Recently approved items,
@@ -206,6 +396,13 @@ export function ModerationQueue({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(r.id)}
+                        onChange={() => toggleSelect(r.id)}
+                        aria-label={`Select ${r.title}`}
+                        className="h-4 w-4 rounded border-neutral-300 text-emerald-700 focus:ring-emerald-600"
+                      />
                       <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-800">
                         {r.resource_type.toUpperCase()}
                       </span>

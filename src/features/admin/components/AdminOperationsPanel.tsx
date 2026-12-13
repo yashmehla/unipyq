@@ -52,18 +52,21 @@ interface ResourceSearchRow {
   created_at: string;
 }
 
+export type OpTab = 'users' | 'resources' | 'audit' | 'maintenance';
+
 interface AdminOperationsPanelProps {
   subjectOfferings: OfferingSummary[];
   expiredSessionsCount: number;
+  controlledTab?: OpTab;
 }
-
-type OpTab = 'users' | 'resources' | 'audit' | 'maintenance';
 
 export function AdminOperationsPanel({
   subjectOfferings,
   expiredSessionsCount,
+  controlledTab,
 }: AdminOperationsPanelProps) {
-  const [activeTab, setActiveTab] = useState<OpTab>('users');
+  const [internalTab, setActiveTab] = useState<OpTab>(controlledTab ?? 'users');
+  const activeTab = controlledTab ?? internalTab;
   const [feedback, setFeedback] = useState<{
     message: string;
     isError: boolean;
@@ -327,18 +330,40 @@ export function AdminOperationsPanel({
     }
   }
 
+  const tabMeta: Record<OpTab, { title: string; subtitle: string }> = {
+    users: {
+      title: 'User Accounts',
+      subtitle: 'Search users, create confirmed accounts, or delete accounts.',
+    },
+    resources: {
+      title: 'Resource Search',
+      subtitle: 'Search and filter across all uploaded resources server-side.',
+    },
+    audit: {
+      title: 'Audit Logs & Exports',
+      subtitle: 'Filter admin actions and export CSV or JSON logs.',
+    },
+    maintenance: {
+      title: 'Cleanup & Subject Merging',
+      subtitle: 'Clean expired upload sessions and merge equivalent subject offerings.',
+    },
+  };
+
   return (
-    <section className="mt-10 rounded-2xl border border-neutral-200 bg-white p-6">
+    <section className={controlledTab ? 'rounded-xl border border-neutral-200 bg-white p-6' : 'mt-10 rounded-2xl border border-neutral-200 bg-white p-6'}>
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4">
         <div>
           <h2 className="text-lg font-semibold text-neutral-900">
-            Superadmin Operations
+            {controlledTab ? tabMeta[activeTab].title : 'Superadmin Operations'}
           </h2>
           <p className="mt-1 text-xs text-neutral-500">
-            User lifecycle, full server-side resource search, audit log exports, session cleanup, and subject equivalences.
+            {controlledTab
+              ? tabMeta[activeTab].subtitle
+              : 'User lifecycle, full server-side resource search, audit log exports, session cleanup, and subject equivalences.'}
           </p>
         </div>
 
+        {!controlledTab && (
         <div className="flex flex-wrap gap-2">
           {([
             ['users', 'Users', Users],
@@ -361,6 +386,7 @@ export function AdminOperationsPanel({
             </button>
           ))}
         </div>
+        )}
       </div>
 
       {feedback && (

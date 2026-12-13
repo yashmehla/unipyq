@@ -145,7 +145,7 @@ export function ModerationQueue({
           className={`rounded-lg px-3 py-2 text-xs ${
             feedback.isError
               ? 'bg-red-50 text-red-800'
-              : 'bg-emerald-50 text-emerald-800'
+              : 'bg-green-50 text-green-800'
           }`}
           role={feedback.isError ? 'alert' : 'status'}
         >

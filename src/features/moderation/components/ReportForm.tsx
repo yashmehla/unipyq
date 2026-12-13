@@ -64,7 +64,7 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
 
   if (submitted) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-sm text-emerald-900">
+      <div className="rounded-2xl border border-green-200 bg-green-50 p-6 text-sm text-green-900">
         Thank you. Your report has been logged for moderator review.
       </div>
     );

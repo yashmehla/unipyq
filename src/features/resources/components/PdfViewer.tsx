@@ -49,6 +49,13 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
   const [rendering, setRendering] = useState<boolean>(false);
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
 
   // Load PDF document via PDF.js
   useEffect(() => {
@@ -155,6 +162,57 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
     };
   }, [pageNumber, zoom, loading, fallbackMode, isFullscreen]);
 
+  function handleZoomChange(nextZoom: number) {
+    const container = containerRef.current;
+    if (container && zoom > 0) {
+      const ratio = nextZoom / zoom;
+      const centerX = container.scrollLeft + container.clientWidth / 2;
+      const centerY = container.scrollTop + container.clientHeight / 2;
+      setZoom(nextZoom);
+      requestAnimationFrame(() => {
+        if (!containerRef.current) return;
+        containerRef.current.scrollLeft = Math.max(
+          0,
+          centerX * ratio - containerRef.current.clientWidth / 2
+        );
+        containerRef.current.scrollTop = Math.max(
+          0,
+          centerY * ratio - containerRef.current.clientHeight / 2
+        );
+      });
+    } else {
+      setZoom(nextZoom);
+    }
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'touch' || zoom <= 1) return;
+    const container = containerRef.current;
+    if (!container) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+    };
+    container.setPointerCapture(e.pointerId);
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const state = dragStateRef.current;
+    const container = containerRef.current;
+    if (!state.active || !container) return;
+    container.scrollLeft = state.scrollLeft - (e.clientX - state.startX);
+    container.scrollTop = state.scrollTop - (e.clientY - state.startY);
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!dragStateRef.current.active) return;
+    dragStateRef.current.active = false;
+    containerRef.current?.releasePointerCapture(e.pointerId);
+  }
+
   if (fallbackMode) {
     return (
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
@@ -203,7 +261,9 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
           <button
             type="button"
             disabled={zoom <= 0.6}
-            onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+            onClick={() =>
+              handleZoomChange(Math.max(0.5, Number((zoom - 0.25).toFixed(2))))
+            }
             aria-label="Zoom out"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
@@ -215,7 +275,9 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
           <button
             type="button"
             disabled={zoom >= 3}
-            onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+            onClick={() =>
+              handleZoomChange(Math.min(3, Number((zoom + 0.25).toFixed(2))))
+            }
             aria-label="Zoom in"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
@@ -223,7 +285,7 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
           </button>
           <button
             type="button"
-            onClick={() => setZoom(1)}
+            onClick={() => handleZoomChange(1)}
             aria-label="Reset zoom"
             title="Fit to width"
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 text-neutral-700 hover:bg-neutral-50"
@@ -249,9 +311,13 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
       {/* Scrollable / pan-friendly canvas viewport */}
       <div
         ref={containerRef}
-        className={`relative flex-1 overflow-auto p-4 ${
-          isFullscreen ? 'h-full' : 'h-[78vh]'
-        }`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className={`relative min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto p-4 ${
+          zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
+        } ${isFullscreen ? 'h-full' : 'h-[78vh]'}`}
       >
         {loading ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-neutral-600">
@@ -259,13 +325,15 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
             Loading PDF...
           </div>
         ) : (
-          <div className="mx-auto flex w-fit flex-col items-center">
+          <div className="min-w-max">
             <canvas
               ref={canvasRef}
-              className="rounded bg-white shadow-sm"
+              className="mx-auto block rounded bg-white shadow-sm"
             />
             {rendering && (
-              <span className="mt-2 text-xs text-neutral-500">Rendering...</span>
+              <p className="mt-2 text-center text-xs text-neutral-500">
+                Rendering...
+              </p>
             )}
           </div>
         )}

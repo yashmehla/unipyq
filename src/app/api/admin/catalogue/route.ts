@@ -175,16 +175,34 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  if (
-    !isSuperAdmin &&
-    (d.kind !== 'subject_offering' ||
-      !d.institute_id ||
-      !instituteIds.includes(d.institute_id))
-  ) {
-    return NextResponse.json(
-      { error: 'You may only create subject offerings for your institute' },
-      { status: 403 }
-    );
+  if (!isSuperAdmin) {
+    if (d.kind === 'subject_offering') {
+      if (!d.institute_id || !instituteIds.includes(d.institute_id)) {
+        return NextResponse.json(
+          { error: 'You may only create subject offerings for your institute' },
+          { status: 403 }
+        );
+      }
+    } else if (d.kind === 'semester') {
+      const [{ data: instRows }, { data: progRow }] = await Promise.all([
+        admin.from('institutes').select('university_id').in('id', instituteIds),
+        admin.from('programmes').select('university_id').eq('id', d.programme_id).maybeSingle(),
+      ]);
+      const allowedUnivIds = new Set(
+        (instRows ?? []).map((row) => row.university_id as string)
+      );
+      if (!progRow || !allowedUnivIds.has(progRow.university_id as string)) {
+        return NextResponse.json(
+          { error: 'You may only create semesters for your university programmes' },
+          { status: 403 }
+        );
+      }
+    } else {
+      return NextResponse.json(
+        { error: 'You may only create semesters or subject offerings for your institute' },
+        { status: 403 }
+      );
+    }
   }
 
   let insertError: { message: string } | null = null;

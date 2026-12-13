@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { requireAdminConsole } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
-import { AdminOperationsPanel } from '@/features/admin/components/AdminOperationsPanel';
 import type {
   Institute,
   Programme,
@@ -309,15 +308,9 @@ export default async function AdminPage() {
           schemes={(schemesData as Scheme[] | null) ?? []}
           semesters={semestersData}
           subjectOfferings={subjectOfferings}
-        />
-      </div>
-
-      {isSuperAdmin && (
-        <AdminOperationsPanel
-          subjectOfferings={subjectOfferings}
           expiredSessionsCount={expiredSessionsCount ?? 0}
         />
-      )}
+      </div>
     </main>
   );
 }

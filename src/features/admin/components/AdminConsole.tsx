@@ -2,7 +2,18 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  BookOpen,
+  Building2,
+  FileSearch,
+  GitMerge,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { InstitutionManagement } from './InstitutionManagement';
+import { AdminOperationsPanel } from './AdminOperationsPanel';
 import type {
   Institute,
   Programme,
@@ -81,6 +92,7 @@ interface AdminConsoleProps {
     scheme: Pick<Scheme, 'code'> | null;
     semester: Pick<Semester, 'label' | 'number'> | null;
   })[];
+  expiredSessionsCount?: number;
 }
 
 export function AdminConsole({
@@ -95,11 +107,19 @@ export function AdminConsole({
   schemes,
   semesters,
   subjectOfferings,
+  expiredSessionsCount = 0,
 }: AdminConsoleProps) {
   const router = useRouter();
   const [activePanel, setActivePanel] = useState<
-    'institutions' | 'catalogue' | 'access' | 'settings'
-  >(isSuperAdmin ? 'institutions' : 'catalogue');
+    | 'institutions'
+    | 'catalogue'
+    | 'access'
+    | 'settings'
+    | 'users'
+    | 'resources'
+    | 'audit'
+    | 'maintenance'
+  >('catalogue');
   const [catalogueMode, setCatalogueMode] = useState<
     'edit' | 'create' | 'bulk' | 'delete'
   >('edit');
@@ -718,94 +738,101 @@ export function AdminConsole({
   }
 
   return (
-    <div className="space-y-6">
-      <nav
-        aria-label="Admin dashboard sections"
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+    <div className="grid items-start gap-6 lg:grid-cols-[240px_1fr]">
+      <aside
+        aria-label="Admin dashboard navigation"
+        className="rounded-2xl border border-neutral-200 bg-white p-3 lg:sticky lg:top-6"
       >
-        <button
-          type="button"
-          aria-pressed={activePanel === 'institutions'}
-          onClick={() => setActivePanel('institutions')}
-          className={`rounded-xl border p-4 text-left transition ${
-            activePanel === 'institutions'
-              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
-              : 'border-neutral-200 bg-white hover:border-neutral-300'
-          }`}
-        >
-          <span className="block text-sm font-semibold text-neutral-900">
-            {isSuperAdmin ? 'Universities & colleges' : 'Institute settings'}
-          </span>
-          <span className="mt-1 block text-xs text-neutral-600">
-            {isSuperAdmin
-              ? 'Add universities and colleges or update their details'
-              : 'Update the details for your institute'}
-          </span>
-          <span className="mt-3 block text-xs font-medium text-emerald-800">
-            {universities.length} universities · {institutes.length} institutes
-          </span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={activePanel === 'catalogue'}
-          onClick={() => setActivePanel('catalogue')}
-          className={`rounded-xl border p-4 text-left transition ${
-            activePanel === 'catalogue'
-              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
-              : 'border-neutral-200 bg-white hover:border-neutral-300'
-          }`}
-        >
-          <span className="block text-sm font-semibold text-neutral-900">Academic catalogue</span>
-          <span className="mt-1 block text-xs text-neutral-600">
-            {isSuperAdmin
-              ? 'Manage subjects, schemes, programmes, and CSV imports'
-              : 'Manage subjects, schemes, and CSV subject imports'}
-          </span>
-          <span className="mt-3 block text-xs font-medium text-emerald-800">
-            {subjectOfferings.length} subject offerings
-          </span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={activePanel === 'access'}
-          onClick={() => setActivePanel('access')}
-          className={`rounded-xl border p-4 text-left transition ${
-            activePanel === 'access'
-              ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
-              : 'border-neutral-200 bg-white hover:border-neutral-300'
-          }`}
-        >
-          <span className="block text-sm font-semibold text-neutral-900">Users &amp; access</span>
-          <span className="mt-1 block text-xs text-neutral-600">
-            {isSuperAdmin
-              ? 'Assign CRs and manage administrator roles'
-              : 'Assign CRs for your institute'}
-          </span>
-          <span className="mt-3 block text-xs font-medium text-emerald-800">
-            {activeRoles.length} active role assignments
-          </span>
-        </button>
+        <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          Workspace
+        </p>
+        <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+          {(
+            [
+              {
+                id: 'catalogue',
+                label: 'Academic catalogue',
+                badge: String(subjectOfferings.length),
+                icon: BookOpen,
+              },
+              {
+                id: 'institutions',
+                label: isSuperAdmin ? 'Universities & colleges' : 'Institute settings',
+                badge: String(institutes.length),
+                icon: Building2,
+              },
+              {
+                id: 'access',
+                label: 'Roles & access',
+                badge: String(activeRoles.length),
+                icon: ShieldCheck,
+              },
+            ] as const
+          ).map(({ id, label, badge, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={activePanel === id ? 'page' : undefined}
+              onClick={() => setActivePanel(id)}
+              className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
+                activePanel === id
+                  ? 'bg-emerald-700 text-white'
+                  : 'text-neutral-700 hover:bg-neutral-100'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
+              </span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                  activePanel === id
+                    ? 'bg-white/20 text-white'
+                    : 'bg-neutral-100 text-neutral-600'
+                }`}
+              >
+                {badge}
+              </span>
+            </button>
+          ))}
+        </nav>
+
         {isSuperAdmin && (
-          <button
-            type="button"
-            aria-pressed={activePanel === 'settings'}
-            onClick={() => setActivePanel('settings')}
-            className={`rounded-xl border p-4 text-left transition ${
-              activePanel === 'settings'
-                ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600'
-                : 'border-neutral-200 bg-white hover:border-neutral-300'
-            }`}
-          >
-            <span className="block text-sm font-semibold text-neutral-900">Platform settings</span>
-            <span className="mt-1 block text-xs text-neutral-600">
-              Publishing settings and audit history
-            </span>
-            <span className="mt-3 block text-xs font-medium text-emerald-800">
-              Superadmin only
-            </span>
-          </button>
+          <>
+            <p className="mt-4 px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              Superadmin Tools
+            </p>
+            <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+              {(
+                [
+                  { id: 'users', label: 'User accounts', icon: Users },
+                  { id: 'resources', label: 'Resource search', icon: FileSearch },
+                  { id: 'audit', label: 'Audit logs & export', icon: ScrollText },
+                  { id: 'maintenance', label: 'Cleanup & merge', icon: GitMerge },
+                  { id: 'settings', label: 'Platform settings', icon: Settings },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={activePanel === id ? 'page' : undefined}
+                  onClick={() => setActivePanel(id)}
+                  className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
+                    activePanel === id
+                      ? 'bg-emerald-700 text-white'
+                      : 'text-neutral-700 hover:bg-neutral-100'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </nav>
+          </>
         )}
-      </nav>
+      </aside>
+
+      <div className="min-w-0 space-y-6">
 
       {activePanel === 'institutions' && (
         <InstitutionManagement
@@ -886,41 +913,45 @@ export function AdminConsole({
               </p>
 
               <form onSubmit={createCatalogueItem} className="mt-6 space-y-6">
-          {isSuperAdmin && (
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-neutral-700">
-                What are you adding?
-              </span>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Record type">
-                {([
-                  ['subject_offering', 'Subject'],
-                  ['programme', 'Programme'],
-                  ['scheme', 'Scheme'],
-                  ['semester', 'Semester'],
-                ] as const).map(([kind, label]) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    aria-pressed={catKind === kind}
-                    onClick={() => {
-                      setCatKind(kind);
-                      setCatMsg(null);
-                      if (kind === 'programme' || kind === 'subject_offering') {
-                        setCatSlug(slugifyCatalogueName(catName));
-                      }
-                    }}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                      catKind === kind
-                        ? 'bg-emerald-700 text-white'
-                        : 'border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-neutral-700">
+              What are you adding?
+            </span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Record type">
+              {(isSuperAdmin
+                ? ([
+                    ['subject_offering', 'Subject'],
+                    ['semester', 'Semester'],
+                    ['programme', 'Programme'],
+                    ['scheme', 'Scheme'],
+                  ] as const)
+                : ([
+                    ['subject_offering', 'Subject'],
+                    ['semester', 'Semester'],
+                  ] as const)
+              ).map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={catKind === kind}
+                  onClick={() => {
+                    setCatKind(kind);
+                    setCatMsg(null);
+                    if (kind === 'programme' || kind === 'subject_offering') {
+                      setCatSlug(slugifyCatalogueName(catName));
+                    }
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    catKind === kind
+                      ? 'bg-emerald-700 text-white'
+                      : 'border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {(isSuperAdmin || universities.length > 1) && (
@@ -1073,18 +1104,16 @@ export function AdminConsole({
                   <span>
                     No semesters exist yet for the selected programme and scheme.
                   </span>
-                  {isSuperAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCatKind('semester');
-                        setCatMsg(null);
-                      }}
-                      className="rounded border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
-                    >
-                      Create semester first
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatKind('semester');
+                      setCatMsg(null);
+                    }}
+                    className="rounded border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    Create semester first
+                  </button>
                 </div>
               )}
             </div>
@@ -2221,6 +2250,18 @@ export function AdminConsole({
         </div>
       </section>
       )}
+      {isSuperAdmin &&
+        (activePanel === 'users' ||
+          activePanel === 'resources' ||
+          activePanel === 'audit' ||
+          activePanel === 'maintenance') && (
+          <AdminOperationsPanel
+            subjectOfferings={subjectOfferings}
+            expiredSessionsCount={expiredSessionsCount}
+            controlledTab={activePanel}
+          />
+        )}
+      </div>
     </div>
   );
 }

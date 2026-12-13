@@ -97,6 +97,42 @@ export function UploadForm({ offerings }: UploadFormProps) {
     });
   }
 
+  async function uploadGoogleDriveChunked(
+    uploadUrl: string,
+    selectedFile: File
+  ): Promise<void> {
+    // Must be a multiple of 256 KB for Google Drive resumable uploads and < 4.5 MB for Vercel
+    const chunkSize = 2 * 1024 * 1024; // 2 MB
+    const total = selectedFile.size;
+    let offset = 0;
+
+    while (offset < total) {
+      const end = Math.min(offset + chunkSize, total);
+      const slice = selectedFile.slice(offset, end);
+      const res = await fetch('/api/uploads/google-drive-chunk', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-drive-upload-url': uploadUrl,
+          'x-drive-content-range': `bytes ${offset}-${end - 1}/${total}`,
+        },
+        body: slice,
+      });
+
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          json?.error ?? `Google Drive chunk upload failed (HTTP ${res.status}).`
+        );
+      }
+
+      offset = end;
+      setUploadProgress(Math.round((offset / total) * 100));
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -158,11 +194,15 @@ export function UploadForm({ offerings }: UploadFormProps) {
 
         setUploadProgress(0);
         try {
-          await uploadFile(
-            presignJson.uploadUrl,
-            presignJson.headers ?? { 'Content-Type': 'application/pdf' },
-            file
-          );
+          if (presignJson.provider === 'google_drive') {
+            await uploadGoogleDriveChunked(presignJson.uploadUrl, file);
+          } else {
+            await uploadFile(
+              presignJson.uploadUrl,
+              presignJson.headers ?? { 'Content-Type': 'application/pdf' },
+              file
+            );
+          }
         } catch (uploadError) {
           const cleaned = await discardUpload(uploadStorageKey);
           const detail =

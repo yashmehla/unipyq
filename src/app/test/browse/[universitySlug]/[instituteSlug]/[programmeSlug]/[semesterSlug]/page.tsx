@@ -6,6 +6,7 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import {
   getInstituteBySlug,
   getProgrammeBySlug,
+  getSemesterById,
   getSubjectOfferingsForSemester,
   getUniversityBySlug,
 } from '@/features/catalogue/queries';
@@ -16,6 +17,9 @@ interface Props {
     instituteSlug: string;
     programmeSlug: string;
     semesterSlug: string;
+  }>;
+  searchParams: Promise<{
+    sem?: string;
   }>;
 }
 
@@ -41,9 +45,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function SemesterSubjectsPage({ params }: Props) {
+export default async function SemesterSubjectsPage({ params, searchParams }: Props) {
   const { universitySlug, instituteSlug, programmeSlug, semesterSlug } =
     await params;
+  const { sem: selectedSemesterId } = await searchParams;
   const semNum = parseSemesterNumber(semesterSlug);
   if (!semNum) notFound();
 
@@ -56,11 +61,18 @@ export default async function SemesterSubjectsPage({ params }: Props) {
   ]);
   if (!institute || !programme) notFound();
 
-  const subjects = await getSubjectOfferingsForSemester(
-    programme.id,
-    semNum,
-    institute.id
-  );
+  const [subjects, selectedSemester] = await Promise.all([
+    getSubjectOfferingsForSemester(
+      programme.id,
+      semNum,
+      institute.id,
+      selectedSemesterId
+    ),
+    selectedSemesterId ? getSemesterById(selectedSemesterId) : Promise.resolve(null),
+  ]);
+
+  const semesterHeading = selectedSemester?.label ?? `Semester ${semNum}`;
+  const semQuery = selectedSemesterId ? `?sem=${encodeURIComponent(selectedSemesterId)}` : '';
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -76,12 +88,12 @@ export default async function SemesterSubjectsPage({ params }: Props) {
             label: programme.short_name,
             href: `/test/browse/${university.slug}/${institute.slug}/${programme.slug}`,
           },
-          { label: `Semester ${semNum}` },
+          { label: semesterHeading },
         ]}
       />
 
       <h1 className="text-2xl font-semibold text-neutral-900">
-        {programme.short_name} · Semester {semNum}
+        {programme.short_name} · {semesterHeading}
       </h1>
       <p className="mt-1 text-sm text-neutral-600">
         {institute.short_name} &middot; {university.short_name}
@@ -89,14 +101,14 @@ export default async function SemesterSubjectsPage({ params }: Props) {
 
       {subjects.length === 0 ? (
         <div className="mt-8 rounded-xl border border-dashed border-neutral-300 p-10 text-center text-sm text-neutral-500">
-          No subjects listed for Semester {semNum} yet.
+          No subjects listed for {semesterHeading} yet.
         </div>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {subjects.map((sub) => (
             <Link
               key={sub.id}
-              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}`}
+              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}${semQuery}`}
               className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
             >
               <div>

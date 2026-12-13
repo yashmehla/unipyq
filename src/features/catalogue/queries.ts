@@ -119,23 +119,42 @@ export async function getSemestersByProgramme(
   );
 }
 
+export async function getSemesterById(
+  semesterId: string
+): Promise<Semester | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('semesters')
+    .select('*')
+    .eq('id', semesterId)
+    .maybeSingle();
+  return (data as Semester | null) ?? null;
+}
+
 export async function getSubjectOfferingsForSemester(
   programmeId: string,
   semesterNumber: number,
-  instituteId?: string
+  instituteId?: string,
+  semesterId?: string
 ): Promise<SubjectOffering[]> {
   if (!isSupabaseConfigured()) return [];
   const supabase = await createClient();
 
-  const { data: semRows } = await supabase
-    .from('semesters')
-    .select('id')
-    .eq('programme_id', programmeId)
-    .eq('number', semesterNumber);
+  let semesterIds: string[] = [];
+  if (semesterId) {
+    semesterIds = [semesterId];
+  } else {
+    const { data: semRows } = await supabase
+      .from('semesters')
+      .select('id')
+      .eq('programme_id', programmeId)
+      .eq('number', semesterNumber);
 
-  const semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
-    (s) => s.id
-  );
+    semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
+      (s) => s.id
+    );
+  }
   if (semesterIds.length === 0) return [];
 
   let query = supabase
@@ -156,20 +175,26 @@ export async function getSubjectOfferingsForSemester(
 export async function getSubjectOfferingBySlug(
   programmeId: string,
   semesterNumber: number,
-  subjectSlug: string
+  subjectSlug: string,
+  semesterId?: string
 ): Promise<SubjectOffering | null> {
   if (!isSupabaseConfigured()) return null;
   const supabase = await createClient();
 
-  const { data: semRows } = await supabase
-    .from('semesters')
-    .select('id')
-    .eq('programme_id', programmeId)
-    .eq('number', semesterNumber);
+  let semesterIds: string[] = [];
+  if (semesterId) {
+    semesterIds = [semesterId];
+  } else {
+    const { data: semRows } = await supabase
+      .from('semesters')
+      .select('id')
+      .eq('programme_id', programmeId)
+      .eq('number', semesterNumber);
 
-  const semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
-    (s) => s.id
-  );
+    semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
+      (s) => s.id
+    );
+  }
   if (semesterIds.length === 0) return null;
 
   const { data } = await supabase

@@ -25,6 +25,7 @@ const createReportSchema = z.object({
     .min(8, 'Please describe the issue (at least 8 characters)')
     .max(1000),
   reporter_contact_email: z.string().trim().email().optional().or(z.literal('')),
+  website: z.string().max(200).optional(),
 });
 
 const resolveReportSchema = z.object({
@@ -77,6 +78,11 @@ export async function POST(request: Request) {
       { error: 'Validation failed', issues: parsed.error.flatten() },
       { status: 400 }
     );
+  }
+
+  // Silent honeypot check for automated spam bots
+  if (parsed.data.website && parsed.data.website.trim().length > 0) {
+    return NextResponse.json({ ok: true });
   }
 
   const supabase = await createClient();

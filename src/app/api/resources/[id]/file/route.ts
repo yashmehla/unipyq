@@ -68,7 +68,10 @@ export async function GET(request: Request, { params }: RouteContext) {
         new URL(request.url).searchParams.get('download') === '1'
       ),
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store',
+      'Cache-Control':
+        upstream.status === 200
+          ? 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'
+          : 'private, no-store',
     });
 
     const contentLength = upstream.headers.get('content-length');

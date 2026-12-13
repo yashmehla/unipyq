@@ -11,7 +11,9 @@ import {
   fetchYouTubeOEmbed,
 } from '@/features/resources/youtube';
 import { extractGoogleDriveFileId } from '@/features/resources/google-drive';
-import { getGoogleDriveFileIdForStorageKey } from '@/lib/google-drive/client';
+import {
+  getGoogleDriveFileAndFirstBytes,
+} from '@/lib/google-drive/client';
 import { getStorageProvider } from '@/features/storage';
 import { isPdfMagicBytes } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -212,14 +214,20 @@ export async function POST(request: Request) {
       uploadSession.storage_provider as StorageProviderName
     );
     storageProviderName = storage.name;
-    // Verify %PDF- magic bytes on the uploaded private object
-    let firstBytes: Uint8Array | null;
+    // Verify %PDF- magic bytes on the uploaded private object (single pass for Google Drive)
+    let firstBytes: Uint8Array | null = null;
     try {
-      firstBytes = await storage.getFirstBytes({
-        key: finalStorageKey,
-        bucketKind: 'private',
-        byteCount: 8,
-      });
+      if (storage.name === 'google_drive') {
+        const driveInfo = await getGoogleDriveFileAndFirstBytes(finalStorageKey, 8);
+        firstBytes = driveInfo?.firstBytes ?? null;
+        googleDriveFileId = driveInfo?.fileId ?? null;
+      } else {
+        firstBytes = await storage.getFirstBytes({
+          key: finalStorageKey,
+          bucketKind: 'private',
+          byteCount: 8,
+        });
+      }
     } catch {
       return NextResponse.json(
         { error: 'Could not verify the uploaded PDF in storage. Retry the upload.' },
@@ -234,22 +242,11 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (storage.name === 'google_drive') {
-      try {
-        const fileId = await getGoogleDriveFileIdForStorageKey(finalStorageKey);
-        if (!fileId) {
-          return NextResponse.json(
-            { error: 'Could not verify the uploaded Google Drive file.' },
-            { status: 502 }
-          );
-        }
-        googleDriveFileId = fileId;
-      } catch {
-        return NextResponse.json(
-          { error: 'Could not verify the uploaded Google Drive file.' },
-          { status: 502 }
-        );
-      }
+    if (storage.name === 'google_drive' && !googleDriveFileId) {
+      return NextResponse.json(
+        { error: 'Could not verify the uploaded Google Drive file.' },
+        { status: 502 }
+      );
     }
   }
 

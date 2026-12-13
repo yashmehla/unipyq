@@ -20,6 +20,9 @@ export function maybeSignPdfProxyUrl(
     .update(`${resourceId}:${exp}`)
     .digest('hex');
 
-  const cleanBase = proxyBase.replace(/\/$/, '');
+  const withProtocol = /^https?:\/\//i.test(proxyBase)
+    ? proxyBase
+    : `https://${proxyBase}`;
+  const cleanBase = withProtocol.replace(/\/+$/, '');
   return `${cleanBase}/?id=${encodeURIComponent(resourceId)}&exp=${exp}&sig=${sig}`;
 }

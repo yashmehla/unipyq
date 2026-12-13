@@ -49,6 +49,7 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
   const [rendering, setRendering] = useState<boolean>(false);
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [pinchScale, setPinchScale] = useState<number>(1);
   const dragStateRef = useRef<{
     active: boolean;
     startX: number;
@@ -56,6 +57,15 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
     scrollLeft: number;
     scrollTop: number;
   }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
+  const pinchStateRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+    scale: number;
+    midX: number;
+    midY: number;
+  }>({ active: false, startDist: 0, startZoom: 1, scale: 1, midX: 0, midY: 0 });
+  const lastTapRef = useRef<number>(0);
 
   // Load PDF document via PDF.js
   useEffect(() => {
@@ -213,6 +223,99 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
     containerRef.current?.releasePointerCapture(e.pointerId);
   }
 
+  function getTouchDistance(t1: React.Touch, t2: React.Touch) {
+    return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+  }
+
+  function handleTouchStart(e: React.TouchEvent<HTMLDivElement>) {
+    if (e.touches.length === 2) {
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const container = containerRef.current;
+      if (!t1 || !t2 || !container) return;
+      const rect = container.getBoundingClientRect();
+      pinchStateRef.current = {
+        active: true,
+        startDist: Math.max(1, getTouchDistance(t1, t2)),
+        startZoom: zoom,
+        scale: 1,
+        midX: (t1.clientX + t2.clientX) / 2 - rect.left,
+        midY: (t1.clientY + t2.clientY) / 2 - rect.top,
+      };
+      setPinchScale(1);
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      const touch = e.touches[0];
+      if (now - lastTapRef.current < 280 && touch && containerRef.current) {
+        const nextZoom = zoom > 1.2 ? 1 : 2;
+        const rect = containerRef.current.getBoundingClientRect();
+        const tapX = containerRef.current.scrollLeft + (touch.clientX - rect.left);
+        const tapY = containerRef.current.scrollTop + (touch.clientY - rect.top);
+        const ratio = nextZoom / zoom;
+        setZoom(nextZoom);
+        requestAnimationFrame(() => {
+          if (!containerRef.current) return;
+          containerRef.current.scrollLeft = Math.max(
+            0,
+            tapX * ratio - (touch.clientX - rect.left)
+          );
+          containerRef.current.scrollTop = Math.max(
+            0,
+            tapY * ratio - (touch.clientY - rect.top)
+          );
+        });
+        lastTapRef.current = 0;
+      } else {
+        lastTapRef.current = now;
+      }
+    }
+  }
+
+  function handleTouchMove(e: React.TouchEvent<HTMLDivElement>) {
+    if (e.touches.length !== 2 || !pinchStateRef.current.active) return;
+    const t1 = e.touches[0];
+    const t2 = e.touches[1];
+    if (!t1 || !t2) return;
+    e.preventDefault();
+    const dist = getTouchDistance(t1, t2);
+    const rawScale = dist / pinchStateRef.current.startDist;
+    const clampedZoom = Math.max(
+      0.5,
+      Math.min(3, pinchStateRef.current.startZoom * rawScale)
+    );
+    const visualScale = clampedZoom / pinchStateRef.current.startZoom;
+    pinchStateRef.current.scale = visualScale;
+    setPinchScale(visualScale);
+  }
+
+  function handleTouchEnd(e: React.TouchEvent<HTMLDivElement>) {
+    if (!pinchStateRef.current.active || e.touches.length >= 2) return;
+    const { startZoom, scale, midX, midY } = pinchStateRef.current;
+    pinchStateRef.current.active = false;
+    setPinchScale(1);
+
+    const nextZoom = Math.max(
+      0.5,
+      Math.min(3, Number((startZoom * scale).toFixed(2)))
+    );
+    if (Math.abs(nextZoom - zoom) < 0.02) return;
+
+    const container = containerRef.current;
+    if (container && zoom > 0) {
+      const ratio = nextZoom / zoom;
+      const contentX = container.scrollLeft + midX;
+      const contentY = container.scrollTop + midY;
+      setZoom(nextZoom);
+      requestAnimationFrame(() => {
+        if (!containerRef.current) return;
+        containerRef.current.scrollLeft = Math.max(0, contentX * ratio - midX);
+        containerRef.current.scrollTop = Math.max(0, contentY * ratio - midY);
+      });
+    } else {
+      setZoom(nextZoom);
+    }
+  }
+
   if (fallbackMode) {
     return (
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
@@ -315,7 +418,12 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto p-4 ${
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        style={{ touchAction: 'pan-x pan-y pinch-zoom' }}
+        className={`relative min-h-0 flex-1 overflow-auto p-4 ${
           zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
       >
@@ -325,7 +433,14 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
             Loading PDF...
           </div>
         ) : (
-          <div className="min-w-max">
+          <div
+            className="min-w-max origin-top-left transition-transform duration-75"
+            style={
+              pinchScale !== 1
+                ? { transform: `scale(${pinchScale})` }
+                : undefined
+            }
+          >
             <canvas
               ref={canvasRef}
               className="mx-auto block rounded bg-white shadow-sm"

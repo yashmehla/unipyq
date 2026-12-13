@@ -144,6 +144,7 @@ export function UploadForm({ offerings }: UploadFormProps) {
         const presignJson = (await presignRes.json()) as {
           uploadUrl?: string;
           storageKey?: string;
+          provider?: string;
           headers?: Record<string, string>;
           error?: string;
         };
@@ -164,14 +165,18 @@ export function UploadForm({ offerings }: UploadFormProps) {
           );
         } catch (uploadError) {
           const cleaned = await discardUpload(uploadStorageKey);
+          const detail =
+            uploadError instanceof Error
+              ? uploadError.message
+              : 'Direct file upload to storage failed.';
           setError(
             uploadError instanceof Error && uploadError.message === 'Upload canceled.'
               ? cleaned
                 ? 'Upload canceled.'
                 : 'Upload canceled, but the temporary file could not be cleaned up.'
               : cleaned
-                ? 'Direct file upload to storage failed.'
-                : 'Direct file upload failed and the temporary file could not be cleaned up.'
+                ? `${detail}${presignJson.provider ? ` [${presignJson.provider}]` : ''}`
+                : `${detail} (and cleanup failed)`
           );
           setUploadProgress(null);
           return;

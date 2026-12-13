@@ -81,21 +81,23 @@ export async function POST(request: Request) {
     );
   }
 
-  const turnstileOk = await verifyTurnstileToken(
-    parsed.data.turnstile_token,
-    ip
-  );
-  if (!turnstileOk) {
-    return NextResponse.json(
-      { error: 'Bot verification failed' },
-      { status: 400 }
-    );
-  }
-
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  if (!user) {
+    const turnstileOk = await verifyTurnstileToken(
+      parsed.data.turnstile_token,
+      ip
+    );
+    if (!turnstileOk) {
+      return NextResponse.json(
+        { error: 'Bot verification failed' },
+        { status: 400 }
+      );
+    }
+  }
 
   const { error } = await supabase.from('resource_reports').insert({
     resource_id: parsed.data.resource_id,

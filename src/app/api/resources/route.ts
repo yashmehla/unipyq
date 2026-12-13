@@ -15,7 +15,6 @@ import { getGoogleDriveFileIdForStorageKey } from '@/lib/google-drive/client';
 import { getStorageProvider } from '@/features/storage';
 import { isPdfMagicBytes } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
-import { verifyTurnstileToken } from '@/lib/security/turnstile';
 import type {
   ResourceStatus,
   StorageProviderName,
@@ -60,13 +59,6 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
-  const turnstileOk = await verifyTurnstileToken(input.turnstile_token);
-  if (!turnstileOk) {
-    return NextResponse.json(
-      { error: 'Bot verification failed' },
-      { status: 400 }
-    );
-  }
 
   const [{ data: offering }, { data: rolesData }] = await Promise.all([
     supabase

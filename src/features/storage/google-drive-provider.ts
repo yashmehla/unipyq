@@ -14,6 +14,7 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     fileName?: string;
     contentType: string;
     contentLength: number;
+    origin?: string;
   }) {
     const uploadUrl = await createGoogleDriveUploadSession(params);
     return {

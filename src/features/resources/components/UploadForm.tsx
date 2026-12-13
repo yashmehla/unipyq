@@ -74,12 +74,20 @@ export function UploadForm({ offerings }: UploadFormProps) {
         if (request.status >= 200 && request.status < 300) {
           resolve();
         } else {
-          reject(new Error('Direct file upload to storage failed.'));
+          reject(
+            new Error(
+              `Direct file upload to storage failed (HTTP ${request.status}).`
+            )
+          );
         }
       };
       request.onerror = () => {
         uploadRequest.current = null;
-        reject(new Error('Direct file upload to storage failed.'));
+        reject(
+          new Error(
+            'Direct file upload to storage failed (network or CORS blocked).'
+          )
+        );
       };
       request.onabort = () => {
         uploadRequest.current = null;

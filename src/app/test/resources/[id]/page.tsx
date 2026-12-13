@@ -166,32 +166,29 @@ export default async function ResourceDetailPage({ params }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {fileReadUrl && (
-            <a
-              href={
-                resource.storage_provider === 'google_drive'
-                  ? `${fileReadUrl}?download=1`
-                  : fileReadUrl
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              download
-              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
-            >
-              <Download className="h-4 w-4" />
-              Download PDF
-            </a>
-          )}
-          {driveViewUrl && (
+          {driveViewUrl ? (
             <a
               href={driveViewUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
             >
               <ExternalLink className="h-4 w-4" />
               Open in Google Drive
             </a>
+          ) : (
+            fileReadUrl && (
+              <a
+                href={fileReadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
+              >
+                <Download className="h-4 w-4" />
+                Download PDF
+              </a>
+            )
           )}
         </div>
       </div>

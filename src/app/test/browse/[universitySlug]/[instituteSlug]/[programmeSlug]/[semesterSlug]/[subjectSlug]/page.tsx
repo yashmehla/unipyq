@@ -21,6 +21,7 @@ interface Props {
     subjectSlug: string;
   }>;
   searchParams: Promise<{
+    sem?: string;
     type?: string;
     exam?: string;
     year?: string;
@@ -93,7 +94,8 @@ export default async function SubjectResourcesPage({
   const subject = await getSubjectOfferingBySlug(
     programme.id,
     semNum,
-    subjectSlug
+    subjectSlug,
+    sp.sem
   );
   if (!subject) notFound();
 
@@ -115,6 +117,7 @@ export default async function SubjectResourcesPage({
   const notes = resources.filter((r) => r.resource_type === 'note');
   const videos = resources.filter((r) => r.resource_type === 'video_link');
 
+  const semQuery = sp.sem ? `?sem=${encodeURIComponent(sp.sem)}` : '';
   const baseHref = `/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${subject.slug}`;
 
   return (
@@ -133,7 +136,7 @@ export default async function SubjectResourcesPage({
           },
           {
             label: `Semester ${semNum}`,
-            href: `/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}`,
+            href: `/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}${semQuery}`,
           },
           { label: subject.subject_code },
         ]}

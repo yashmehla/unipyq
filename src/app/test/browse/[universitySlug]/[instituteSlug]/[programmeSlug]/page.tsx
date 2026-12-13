@@ -78,7 +78,7 @@ export default async function ProgrammePage({ params }: Props) {
           {semesters.map((sem) => (
             <Link
               key={sem.id}
-              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/sem-${sem.number}`}
+              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/sem-${sem.number}?sem=${sem.id}`}
               className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
             >
               <div>

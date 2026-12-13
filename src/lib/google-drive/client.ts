@@ -334,6 +334,17 @@ export async function verifyGoogleDriveFileForStorageKey(
 ): Promise<void> {
   const file = await getFileForStorageKey(key);
   if (!file) throw new Error('The managed Google Drive file could not be found.');
+
+  // Grant read-only "anyone with the link" permission on approval so "Open in Google Drive" works
+  try {
+    await driveRequest(`/files/${encodeURIComponent(file.id)}/permissions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+    });
+  } catch {
+    // Do not block approval if Workspace admin policy restricts external link sharing
+  }
 }
 
 export async function deleteGoogleDriveFileForStorageKey(

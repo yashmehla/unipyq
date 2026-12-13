@@ -1144,7 +1144,7 @@ export function AdminConsole({
                 }}
                 placeholder={
                   catKind === 'semester'
-                    ? 'e.g. Semester 4'
+                    ? 'e.g. Semester 1 (Group A)'
                     : catKind === 'subject_offering'
                       ? 'e.g. Data Structures'
                       : ''

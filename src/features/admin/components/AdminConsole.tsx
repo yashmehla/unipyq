@@ -1897,7 +1897,10 @@ export function AdminConsole({
                   {`2. Apply ${csvMode === 'add' ? 'additions' : 'updates'}`}
                 </button>
                 {csvReady && (
-                  <span className="text-sm text-emerald-700" role="status">
+                  <span
+                    className="rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-sm font-medium text-green-800"
+                    role="status"
+                  >
                     CSV is valid. No changes have been made yet.
                   </span>
                 )}

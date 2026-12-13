@@ -14,6 +14,11 @@ export const metadata: Metadata = {
   },
   description:
     'UniPYQ: Free university PYQs, class notes, and curated study resources. Coming soon.',
+  icons: {
+    icon: '/logo.png',
+    shortcut: '/logo.png',
+    apple: '/logo.png',
+  },
 };
 
 export default function RootLayout({

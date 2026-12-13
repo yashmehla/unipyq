@@ -4,6 +4,8 @@ import { ArrowRight, Building2 } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getUniversities } from '@/features/catalogue/queries';
 
+export const revalidate = 120;
+
 export const metadata: Metadata = {
   title: 'Browse Universities',
   description: 'Browse universities and institutes on UniPYQ.',
@@ -13,7 +15,7 @@ export default async function BrowseUniversitiesPage() {
   const universities = await getUniversities();
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <main className="animate-page-in mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs items={[{ label: 'Browse' }]} />
 
       <h1 className="text-2xl font-semibold text-neutral-900">
@@ -35,7 +37,7 @@ export default async function BrowseUniversitiesPage() {
             <Link
               key={u.id}
               href={`/test/browse/${u.slug}`}
-              className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
+              className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition duration-150 hover:border-emerald-500 hover:shadow-sm active:scale-[0.99]"
             >
               <div>
                 <div className="flex items-center justify-between">

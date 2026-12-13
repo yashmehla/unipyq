@@ -11,6 +11,8 @@ import {
   getUniversityBySlug,
 } from '@/features/catalogue/queries';
 
+export const revalidate = 120;
+
 interface Props {
   params: Promise<{
     universitySlug: string;
@@ -75,7 +77,7 @@ export default async function SemesterSubjectsPage({ params, searchParams }: Pro
   const semQuery = selectedSemesterId ? `?sem=${encodeURIComponent(selectedSemesterId)}` : '';
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <main className="animate-page-in mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[
           { label: 'Browse', href: '/test/browse' },
@@ -109,7 +111,7 @@ export default async function SemesterSubjectsPage({ params, searchParams }: Pro
             <Link
               key={sub.id}
               href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}${semQuery}`}
-              className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-emerald-500 hover:shadow-sm"
+              className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition duration-150 hover:border-emerald-500 hover:shadow-sm active:scale-[0.99]"
             >
               <div>
                 <div className="flex items-center justify-between">

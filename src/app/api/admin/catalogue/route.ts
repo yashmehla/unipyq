@@ -101,6 +101,21 @@ const catalogueUpdateSchema = z.discriminatedUnion('kind', [
     effective_from_year: z.number().int().min(1990).max(2100).nullable(),
     is_active: z.boolean(),
   }),
+  z.object({
+    kind: z.literal('semester'),
+    id: z.string().uuid(),
+    number: z.coerce.number().int().min(1).max(16),
+    label: z.string().trim().min(1).max(40),
+  }),
+  z.object({
+    kind: z.literal('programme'),
+    id: z.string().uuid(),
+    name: z.string().trim().min(2).max(160),
+    short_name: z.string().trim().min(1).max(40),
+    slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
+    duration_semesters: z.coerce.number().int().min(1).max(16),
+    is_active: z.boolean(),
+  }),
 ]);
 
 const catalogueDeleteSchema = z.object({
@@ -450,15 +465,39 @@ export async function PATCH(request: Request) {
         ? 'institutes'
         : kind === 'scheme'
           ? 'schemes'
-          : 'subject_offerings';
+          : kind === 'semester'
+            ? 'semesters'
+            : kind === 'programme'
+              ? 'programmes'
+              : 'subject_offerings';
   if (kind === 'university' && !isSuperAdmin) {
     return NextResponse.json({ error: 'Only Superadmins may edit universities' }, { status: 403 });
   }
   if (kind === 'institute' && !isSuperAdmin && !instituteIds.includes(id)) {
     return NextResponse.json({ error: 'Forbidden outside your institute scope' }, { status: 403 });
   }
-  if (kind === 'scheme' && !isSuperAdmin) {
-    return NextResponse.json({ error: 'Only Superadmins may edit schemes' }, { status: 403 });
+  if ((kind === 'scheme' || kind === 'programme') && !isSuperAdmin) {
+    return NextResponse.json({ error: 'Only Superadmins may edit schemes or programmes' }, { status: 403 });
+  }
+  if (kind === 'semester' && !isSuperAdmin) {
+    const [{ data: instRows }, { data: semRow }] = await Promise.all([
+      admin.from('institutes').select('university_id').in('id', instituteIds),
+      admin.from('semesters').select('programme_id').eq('id', id).maybeSingle(),
+    ]);
+    if (!semRow) {
+      return NextResponse.json({ error: 'Semester not found' }, { status: 404 });
+    }
+    const { data: progRow } = await admin
+      .from('programmes')
+      .select('university_id')
+      .eq('id', semRow.programme_id)
+      .maybeSingle();
+    const allowedUnivIds = new Set(
+      (instRows ?? []).map((row) => row.university_id as string)
+    );
+    if (!progRow || !allowedUnivIds.has(progRow.university_id as string)) {
+      return NextResponse.json({ error: 'Forbidden outside your university scope' }, { status: 403 });
+    }
   }
 
   let canonicalSubjectId: string | null = null;

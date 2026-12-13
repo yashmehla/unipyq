@@ -140,8 +140,42 @@ export function AdminConsole({
   const [catSlug, setCatSlug] = useState('');
   const [catSemNum, setCatSemNum] = useState('3');
   const [catMsg, setCatMsg] = useState<string | null>(null);
+  const [catIsError, setCatIsError] = useState(false);
+  const [creatingCatalogue, setCreatingCatalogue] = useState(false);
+
+  const createInstitutes = institutes.filter(
+    (institute) => institute.university_id === catUnivId
+  );
+  const createProgrammes = programmes.filter(
+    (programme) => programme.university_id === catUnivId
+  );
+  const createSchemes = schemes.filter(
+    (scheme) => scheme.university_id === catUnivId
+  );
+  const effectiveCatProgId = createProgrammes.some((p) => p.id === catProgId)
+    ? catProgId
+    : (createProgrammes[0]?.id ?? '');
+  const effectiveCatSchemeId = createSchemes.some((s) => s.id === catSchemeId)
+    ? catSchemeId
+    : (createSchemes[0]?.id ?? '');
+  const createSemesters = semesters.filter(
+    (semester) =>
+      semester.programme_id === effectiveCatProgId &&
+      semester.scheme_id === effectiveCatSchemeId
+  );
+  const effectiveCatSemId = createSemesters.some((s) => s.id === catSemId)
+    ? catSemId
+    : (createSemesters[0]?.id ?? '');
+  const effectiveCatInstId = createInstitutes.some((i) => i.id === catInstId)
+    ? catInstId
+    : isSuperAdmin
+      ? catInstId === ''
+        ? ''
+        : (createInstitutes[0]?.id ?? '')
+      : (createInstitutes[0]?.id ?? '');
 
   const [editSubjectId, setEditSubjectId] = useState(subjectOfferings[0]?.id ?? '');
+  const [subjectSearch, setSubjectSearch] = useState('');
   const selectedSubject = subjectOfferings.find(
     (item) => item.id === editSubjectId
   );
@@ -153,9 +187,18 @@ export function AdminConsole({
       : 'all'
   );
   const visibleSubjectOfferings = subjectOfferings.filter((item) => {
-    if (subjectInstituteFilter === 'all') return item.institute_id !== null;
-    if (subjectInstituteFilter === 'university-wide') return item.institute_id === null;
-    return item.institute_id === subjectInstituteFilter;
+    const matchesInstitute =
+      subjectInstituteFilter === 'all'
+        ? item.institute_id !== null
+        : subjectInstituteFilter === 'university-wide'
+          ? item.institute_id === null
+          : item.institute_id === subjectInstituteFilter;
+    if (!matchesInstitute) return false;
+    const q = subjectSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${item.subject_code} ${item.subject_name} ${item.programme?.short_name ?? ''}`
+      .toLowerCase()
+      .includes(q);
   });
   const [subjectCode, setSubjectCode] = useState(
     selectedSubject?.subject_code ?? ''
@@ -361,6 +404,15 @@ export function AdminConsole({
   async function createCatalogueItem(e: React.FormEvent) {
     e.preventDefault();
     setCatMsg(null);
+    setCatIsError(false);
+
+    if (catKind === 'subject_offering' && !effectiveCatSemId) {
+      setCatIsError(true);
+      setCatMsg(
+        'Select or create a semester for this programme and scheme before adding a subject.'
+      );
+      return;
+    }
 
     let payload: Record<string, unknown>;
     if (catKind === 'programme') {
@@ -382,8 +434,8 @@ export function AdminConsole({
     } else if (catKind === 'semester') {
       payload = {
         kind: 'semester',
-        programme_id: catProgId,
-        scheme_id: catSchemeId,
+        programme_id: effectiveCatProgId,
+        scheme_id: effectiveCatSchemeId,
         number: Number(catSemNum),
         label: catName || `Semester ${catSemNum}`,
       };
@@ -391,30 +443,46 @@ export function AdminConsole({
       payload = {
         kind: 'subject_offering',
         university_id: catUnivId,
-        institute_id: catInstId || null,
-        programme_id: catProgId,
-        scheme_id: catSchemeId,
-        semester_id: catSemId,
+        institute_id: effectiveCatInstId || null,
+        programme_id: effectiveCatProgId,
+        scheme_id: effectiveCatSchemeId,
+        semester_id: effectiveCatSemId,
         subject_code: catShort,
         subject_name: catName,
         slug: catSlug,
       };
     }
 
-    const res = await fetch('/api/admin/catalogue', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const json = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setCatMsg(json.error ?? 'Failed to create item.');
-    } else {
-      setCatMsg(`Created ${catKind} successfully.`);
-      setCatName('');
-      setCatShort('');
-      setCatSlug('');
-      router.refresh();
+    setCreatingCatalogue(true);
+    try {
+      const res = await fetch('/api/admin/catalogue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setCatIsError(true);
+        setCatMsg(json.error ?? 'Failed to create item.');
+      } else {
+        const labelMap: Record<typeof catKind, string> = {
+          subject_offering: 'Subject',
+          programme: 'Programme',
+          scheme: 'Scheme',
+          semester: 'Semester',
+        };
+        setCatIsError(false);
+        setCatMsg(`${labelMap[catKind]} created successfully.`);
+        setCatName('');
+        setCatShort('');
+        setCatSlug('');
+        router.refresh();
+      }
+    } catch {
+      setCatIsError(true);
+      setCatMsg('Network error while creating catalogue record.');
+    } finally {
+      setCreatingCatalogue(false);
     }
   }
 
@@ -813,47 +881,67 @@ export function AdminConsole({
               </h2>
               <p className="mt-1 text-xs text-neutral-600">
                 {isSuperAdmin
-                  ? 'Add a programme, scheme, semester, or subject offering. Universities and colleges have their own setup workflow.'
+                  ? 'Choose what to add below. Parent options automatically filter child dropdowns.'
                   : 'Create a subject offering for an institute you administer.'}
               </p>
 
               <form onSubmit={createCatalogueItem} className="mt-6 space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {isSuperAdmin ? (
-              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
-                <span>What are you adding?</span>
-                <select
-                  value={catKind}
-                  onChange={(e) => {
-                    const kind = e.target.value as typeof catKind;
-                    setCatKind(kind);
-                    if (kind === 'programme' || kind === 'subject_offering') {
-                      setCatSlug(slugifyCatalogueName(catName));
-                    }
-                  }}
-                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="programme">Programme / course</option>
-                  <option value="scheme">Scheme</option>
-                  <option value="semester">Semester</option>
-                  <option value="subject_offering">Subject</option>
-                </select>
-              </label>
-            ) : (
-              <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-700">
-                Add a subject to an institute
-              </p>
-            )}
+          {isSuperAdmin && (
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-neutral-700">
+                What are you adding?
+              </span>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Record type">
+                {([
+                  ['subject_offering', 'Subject'],
+                  ['programme', 'Programme'],
+                  ['scheme', 'Scheme'],
+                  ['semester', 'Semester'],
+                ] as const).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={catKind === kind}
+                    onClick={() => {
+                      setCatKind(kind);
+                      setCatMsg(null);
+                      if (kind === 'programme' || kind === 'subject_offering') {
+                        setCatSlug(slugifyCatalogueName(catName));
+                      }
+                    }}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                      catKind === kind
+                        ? 'bg-emerald-700 text-white'
+                        : 'border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-            {(isSuperAdmin || universities.length > 1) &&
-              catKind !== 'semester' && (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {(isSuperAdmin || universities.length > 1) && (
               <label className="space-y-1.5 text-xs font-medium text-neutral-700">
                 <span>University</span>
                 <select
                   value={catUnivId}
                   onChange={(e) => {
-                    setCatUnivId(e.target.value);
-                    setCatInstId('');
+                    const nextUniv = e.target.value;
+                    const nextInst = institutes.find((i) => i.university_id === nextUniv)?.id ?? '';
+                    const nextProg = programmes.find((p) => p.university_id === nextUniv)?.id ?? '';
+                    const nextScheme = schemes.find((s) => s.university_id === nextUniv)?.id ?? '';
+                    const nextSem =
+                      semesters.find(
+                        (s) => s.programme_id === nextProg && s.scheme_id === nextScheme
+                      )?.id ?? '';
+                    setCatUnivId(nextUniv);
+                    setCatInstId(isSuperAdmin ? '' : nextInst);
+                    setCatProgId(nextProg);
+                    setCatSchemeId(nextScheme);
+                    setCatSemId(nextSem);
                   }}
                   className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
                 >
@@ -870,7 +958,7 @@ export function AdminConsole({
               <label className="space-y-1.5 text-xs font-medium text-neutral-700">
                 <span>College / institute</span>
                 <select
-                  value={catInstId}
+                  value={effectiveCatInstId}
                   onChange={(e) => {
                     const instituteId = e.target.value;
                     setCatInstId(instituteId);
@@ -885,79 +973,119 @@ export function AdminConsole({
                   {isSuperAdmin && (
                     <option value="">University-wide (all institutes)</option>
                   )}
-                  {institutes
-                    .filter((institute) => institute.university_id === catUnivId)
-                    .map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.short_name}: {i.name}
-                      </option>
-                    ))}
+                  {createInstitutes.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.short_name}: {i.name}
+                    </option>
+                  ))}
                 </select>
               </label>
             )}
           </div>
 
           {(catKind === 'semester' || catKind === 'subject_offering') && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
-                <span>Programme</span>
-                <select
-                  value={catProgId}
-                  onChange={(e) => {
-                    setCatProgId(e.target.value);
-                    setCatSemId('');
-                  }}
-                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-                >
-                  {programmes
-                    .filter((programme) => programme.university_id === catUnivId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.short_name}: {p.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="space-y-1.5 text-xs font-medium text-neutral-700">
-                <span>Scheme</span>
-                <select
-                  value={catSchemeId}
-                  onChange={(e) => {
-                    setCatSchemeId(e.target.value);
-                    setCatSemId('');
-                  }}
-                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-                >
-                  {schemes
-                    .filter((scheme) => scheme.university_id === catUnivId)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.code})
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {catKind === 'subject_offering' && (
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <label className="space-y-1.5 text-xs font-medium text-neutral-700">
-                  <span>Semester</span>
+                  <span>Programme</span>
                   <select
-                    value={catSemId}
-                    onChange={(e) => setCatSemId(e.target.value)}
+                    value={effectiveCatProgId}
+                    onChange={(e) => {
+                      const nextProg = e.target.value;
+                      const nextSem =
+                        semesters.find(
+                          (s) =>
+                            s.programme_id === nextProg &&
+                            s.scheme_id === effectiveCatSchemeId
+                        )?.id ?? '';
+                      setCatProgId(nextProg);
+                      setCatSemId(nextSem);
+                    }}
+                    required
                     className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
                   >
-                    {semesters
-                      .filter(
-                        (semester) =>
-                          semester.programme_id === catProgId &&
-                          semester.scheme_id === catSchemeId
-                      )
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label}
+                    {createProgrammes.length === 0 ? (
+                      <option value="">No programmes for this university</option>
+                    ) : (
+                      createProgrammes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.short_name}: {p.name}
                         </option>
-                      ))}
+                      ))
+                    )}
                   </select>
                 </label>
+                <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                  <span>Scheme</span>
+                  <select
+                    value={effectiveCatSchemeId}
+                    onChange={(e) => {
+                      const nextScheme = e.target.value;
+                      const nextSem =
+                        semesters.find(
+                          (s) =>
+                            s.programme_id === effectiveCatProgId &&
+                            s.scheme_id === nextScheme
+                        )?.id ?? '';
+                      setCatSchemeId(nextScheme);
+                      setCatSemId(nextSem);
+                    }}
+                    required
+                    className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {createSchemes.length === 0 ? (
+                      <option value="">No schemes for this university</option>
+                    ) : (
+                      createSchemes.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.code})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+                {catKind === 'subject_offering' && (
+                  <label className="space-y-1.5 text-xs font-medium text-neutral-700">
+                    <span>Semester</span>
+                    <select
+                      value={effectiveCatSemId}
+                      onChange={(e) => setCatSemId(e.target.value)}
+                      required
+                      disabled={createSemesters.length === 0}
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm disabled:bg-neutral-100"
+                    >
+                      {createSemesters.length === 0 ? (
+                        <option value="">No semesters created yet</option>
+                      ) : (
+                        createSemesters.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.label}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              {catKind === 'subject_offering' && createSemesters.length === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <span>
+                    No semesters exist yet for the selected programme and scheme.
+                  </span>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCatKind('semester');
+                        setCatMsg(null);
+                      }}
+                      className="rounded border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+                    >
+                      Create semester first
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -983,7 +1111,13 @@ export function AdminConsole({
                     setCatSlug(slugifyCatalogueName(e.target.value));
                   }
                 }}
-                placeholder={catKind === 'semester' ? 'e.g. Semester 4' : ''}
+                placeholder={
+                  catKind === 'semester'
+                    ? 'e.g. Semester 4'
+                    : catKind === 'subject_offering'
+                      ? 'e.g. Data Structures'
+                      : ''
+                }
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
               />
             </label>
@@ -1014,15 +1148,15 @@ export function AdminConsole({
             )}
             {(catKind === 'programme' || catKind === 'subject_offering') && (
               <label className="space-y-1.5 text-xs font-medium text-neutral-700">
-              <span>Public URL slug (generated from the name)</span>
-              <input
-                type="text"
-                required
-                value={catSlug}
-                onChange={(e) => setCatSlug(e.target.value)}
-                placeholder="Generated from the name"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
+                <span>Public URL slug (auto-generated)</span>
+                <input
+                  type="text"
+                  required
+                  value={catSlug}
+                  onChange={(e) => setCatSlug(e.target.value)}
+                  placeholder="Generated from the name"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
               </label>
             )}
             {(catKind === 'programme' || catKind === 'semester') && (
@@ -1043,12 +1177,30 @@ export function AdminConsole({
           <div className="flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-4">
             <button
               type="submit"
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+              disabled={creatingCatalogue}
+              className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
-              Create {catKind.replace('_', ' ')}
+              {creatingCatalogue
+                ? 'Creating...'
+                : `Add ${
+                    catKind === 'subject_offering'
+                      ? 'Subject'
+                      : catKind.charAt(0).toUpperCase() + catKind.slice(1)
+                  }`}
             </button>
-            {catMsg && <span className="text-xs text-emerald-700">{catMsg}</span>}
           </div>
+          {catMsg && (
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                catIsError
+                  ? 'border-red-200 bg-red-50 text-red-800'
+                  : 'border-green-200 bg-green-50 text-green-800'
+              }`}
+            >
+              {catMsg}
+            </p>
+          )}
         </form>
       </section>
           )}
@@ -1120,84 +1272,109 @@ export function AdminConsole({
             className="space-y-3"
           >
             <h3 className="font-medium text-neutral-900">Subject offering</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Institute filter</span>
+                <select
+                  value={subjectInstituteFilter}
+                  onChange={(event) => {
+                    const filter = event.target.value;
+                    const options = subjectOfferings.filter((item) => {
+                      if (filter === 'all') return item.institute_id !== null;
+                      if (filter === 'university-wide') return item.institute_id === null;
+                      return item.institute_id === filter;
+                    });
+                    setSubjectInstituteFilter(filter);
+                    chooseSubject(options[0]?.id ?? '');
+                  }}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="all">All institutes ({subjectOfferings.filter((item) => item.institute_id !== null).length})</option>
+                  {institutes.map((institute) => (
+                    <option key={institute.id} value={institute.id}>
+                      {institute.short_name}: {institute.name}
+                    </option>
+                  ))}
+                  {isSuperAdmin && (
+                    <option value="university-wide">
+                      University-wide ({subjectOfferings.filter((item) => item.institute_id === null).length})
+                    </option>
+                  )}
+                </select>
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Filter by code or name</span>
+                <input
+                  type="text"
+                  value={subjectSearch}
+                  onChange={(e) => setSubjectSearch(e.target.value)}
+                  placeholder="Type code, subject name, or programme..."
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
             <label className="block space-y-1 text-xs font-medium text-neutral-700">
-              <span>Institute filter</span>
+              <span>Select subject ({visibleSubjectOfferings.length} shown)</span>
               <select
-                value={subjectInstituteFilter}
-                onChange={(event) => {
-                  const filter = event.target.value;
-                  const options = subjectOfferings.filter((item) => {
-                    if (filter === 'all') return item.institute_id !== null;
-                    if (filter === 'university-wide') return item.institute_id === null;
-                    return item.institute_id === filter;
-                  });
-                  setSubjectInstituteFilter(filter);
-                  chooseSubject(options[0]?.id ?? '');
-                }}
+                value={editSubjectId}
+                onChange={(e) => chooseSubject(e.target.value)}
+                required
+                disabled={visibleSubjectOfferings.length === 0}
                 className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
               >
-                <option value="all">All institutes ({subjectOfferings.filter((item) => item.institute_id !== null).length})</option>
-                {institutes.map((institute) => (
-                  <option key={institute.id} value={institute.id}>
-                    {institute.short_name}: {institute.name}
-                  </option>
-                ))}
-                {isSuperAdmin && (
-                  <option value="university-wide">
-                    University-wide ({subjectOfferings.filter((item) => item.institute_id === null).length})
-                  </option>
+                {visibleSubjectOfferings.length === 0 ? (
+                  <option value="">No matching subjects</option>
+                ) : (
+                  visibleSubjectOfferings.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.subject_code}: {item.subject_name} -{' '}
+                      {item.programme?.short_name ?? 'Program'}
+                      {item.semester?.number ? ` · Sem ${item.semester.number}` : ''}
+                      {item.scheme?.code ? ` · ${item.scheme.code}` : ''}
+                      {item.institute?.short_name
+                        ? ` · ${item.institute.short_name}`
+                        : ' · University-wide'}
+                      {item.is_active ? '' : ' (inactive)'}
+                    </option>
+                  ))
                 )}
               </select>
             </label>
-            <select
-              value={editSubjectId}
-              onChange={(e) => chooseSubject(e.target.value)}
-              required
-              disabled={visibleSubjectOfferings.length === 0}
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            >
-              {visibleSubjectOfferings.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.subject_code}: {item.subject_name} -{' '}
-                  {item.programme?.short_name ?? 'Program'}
-                  {item.semester?.number ? ` · Sem ${item.semester.number}` : ''}
-                  {item.scheme?.code ? ` · ${item.scheme.code}` : ''}
-                  {item.institute?.short_name
-                    ? ` · ${item.institute.short_name}`
-                    : ' · University-wide'}
-                  {item.is_active ? '' : ' (inactive)'}
-                </option>
-              ))}
-            </select>
             <div className="grid gap-3 sm:grid-cols-2">
-              <select
-                value={editSubjectSchemeId}
-                onChange={(e) => chooseSubjectScheme(e.target.value)}
-                required
-                disabled={!subjectSchemes.length}
-                aria-label="Subject scheme"
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                {subjectSchemes.map((scheme) => (
-                  <option key={scheme.id} value={scheme.id}>
-                    {scheme.name} ({scheme.code})
-                  </option>
-                ))}
-              </select>
-              <select
-                value={editSubjectSemesterId}
-                onChange={(e) => setEditSubjectSemesterId(e.target.value)}
-                required
-                disabled={!subjectSemesters.length}
-                aria-label="Subject semester"
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-              >
-                {subjectSemesters.map((semester) => (
-                  <option key={semester.id} value={semester.id}>
-                    {semester.label}
-                  </option>
-                ))}
-              </select>
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Scheme</span>
+                <select
+                  value={editSubjectSchemeId}
+                  onChange={(e) => chooseSubjectScheme(e.target.value)}
+                  required
+                  disabled={!subjectSchemes.length}
+                  aria-label="Subject scheme"
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {subjectSchemes.map((scheme) => (
+                    <option key={scheme.id} value={scheme.id}>
+                      {scheme.name} ({scheme.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Semester</span>
+                <select
+                  value={editSubjectSemesterId}
+                  onChange={(e) => setEditSubjectSemesterId(e.target.value)}
+                  required
+                  disabled={!subjectSemesters.length}
+                  aria-label="Subject semester"
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {subjectSemesters.map((semester) => (
+                    <option key={semester.id} value={semester.id}>
+                      {semester.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             {!subjectSemesters.length && selectedSubject && (
               <p className="text-xs text-amber-700">
@@ -1206,33 +1383,42 @@ export function AdminConsole({
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Subject code</span>
+                <input
+                  value={subjectCode}
+                  onChange={(e) => setSubjectCode(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={40}
+                  placeholder="Subject code"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Subject URL slug</span>
+                <input
+                  value={subjectSlug}
+                  onChange={(e) => setSubjectSlug(e.target.value)}
+                  required
+                  pattern="[a-z0-9-]+"
+                  placeholder="Subject URL slug"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+            <label className="block space-y-1 text-xs font-medium text-neutral-700">
+              <span>Subject name</span>
               <input
-                value={subjectCode}
-                onChange={(e) => setSubjectCode(e.target.value)}
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
                 required
                 minLength={2}
-                maxLength={40}
-                placeholder="Subject code"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                maxLength={160}
+                placeholder="Subject name"
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
               />
-              <input
-                value={subjectSlug}
-                onChange={(e) => setSubjectSlug(e.target.value)}
-                required
-                pattern="[a-z0-9-]+"
-                placeholder="Subject URL slug"
-                className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <input
-              value={subjectName}
-              onChange={(e) => setSubjectName(e.target.value)}
-              required
-              minLength={2}
-              maxLength={160}
-              placeholder="Subject name"
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            />
+            </label>
             <label className="flex items-center gap-2 text-sm text-neutral-700">
               <input
                 type="checkbox"

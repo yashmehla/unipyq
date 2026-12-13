@@ -2,10 +2,6 @@
 
 import { useState } from 'react';
 import { Flag, Loader2 } from 'lucide-react';
-import {
-  TurnstileWidget,
-  turnstileIsRequired,
-} from '@/lib/security/TurnstileWidget';
 
 export function ReportForm({ resourceId }: { resourceId: string }) {
   const [reason, setReason] = useState<
@@ -16,16 +12,10 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (turnstileIsRequired && !turnstileToken) {
-      setError('Complete the bot verification before submitting.');
-      return;
-    }
     setSubmitting(true);
 
     try {
@@ -37,26 +27,17 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
           reason,
           details,
           reporter_contact_email: contactEmail,
-          turnstile_token: turnstileToken ?? undefined,
         }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(
-          json.error === 'Bot verification failed'
-            ? 'Bot verification failed. Please retry; if it persists, check the Cloudflare site key, secret key, and allowed hostname.'
-            : (json.error ?? 'Failed to submit report.')
-        );
-        setTurnstileToken(null);
-        setTurnstileResetKey((key) => key + 1);
+        setError(json.error ?? 'Failed to submit report.');
         setSubmitting(false);
         return;
       }
       setSubmitted(true);
     } catch {
       setError('Network error while submitting report.');
-      setTurnstileToken(null);
-      setTurnstileResetKey((key) => key + 1);
     } finally {
       setSubmitting(false);
     }
@@ -134,14 +115,10 @@ export function ReportForm({ resourceId }: { resourceId: string }) {
           {error}
         </p>
       )}
-      <TurnstileWidget
-        onTokenChange={setTurnstileToken}
-        resetKey={turnstileResetKey}
-      />
 
       <button
         type="submit"
-        disabled={submitting || (turnstileIsRequired && !turnstileToken)}
+        disabled={submitting}
         className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-60"
       >
         {submitting ? (

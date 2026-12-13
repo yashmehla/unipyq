@@ -14,6 +14,7 @@ import {
 import { getYouTubeNoCookieEmbedUrl } from '@/features/resources/youtube';
 import { PdfViewer } from '@/features/resources/components/PdfViewer';
 import { ResourceActions } from '@/features/student/components/ResourceActions';
+import { maybeSignPdfProxyUrl } from '@/lib/security/pdf-proxy';
 import type { Resource } from '@/types/database';
 
 interface Props {
@@ -112,12 +113,15 @@ export default async function ResourceDetailPage({ params }: Props) {
   ) {
     try {
       const storage = getStorageProvider(resource.storage_provider ?? undefined);
-      fileReadUrl = await storage.getReadUrl({
+      const rawReadUrl = await storage.getReadUrl({
         key: resource.storage_key,
         isPublicApproved: true,
         expiresInSeconds: 300,
         resourceId: resource.id,
       });
+      fileReadUrl = rawReadUrl
+        ? maybeSignPdfProxyUrl(resource.id, rawReadUrl)
+        : null;
     } catch {
       fileReadUrl = null;
     }

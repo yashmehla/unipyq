@@ -861,7 +861,7 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Edit records
+              Edit Subjects &amp; Schemes
             </button>
             <button
               type="button"
@@ -873,7 +873,7 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Add academic record
+              Add Subject / Semester
             </button>
             <button
               type="button"
@@ -885,7 +885,7 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Import subjects (CSV)
+              Bulk Import / Update (CSV)
             </button>
             {isSuperAdmin && (
               <button
@@ -898,7 +898,7 @@ export function AdminConsole({
                     : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                 }`}
               >
-                Delete unused records
+                Delete Unused
               </button>
             )}
           </div>
@@ -906,12 +906,14 @@ export function AdminConsole({
           {catalogueMode === 'create' && (
             <section className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
               <h2 className="text-lg font-semibold text-neutral-900">
-                {isSuperAdmin ? 'Add an academic catalogue record' : 'Add a subject offering'}
+                {isSuperAdmin
+                  ? 'Add Subject, Semester, Programme, or Scheme'
+                  : 'Add Subject or Semester'}
               </h2>
               <p className="mt-1 text-xs text-neutral-600">
                 {isSuperAdmin
-                  ? 'Choose what to add below. Parent options automatically filter child dropdowns.'
-                  : 'Create a subject offering for an institute you administer.'}
+                  ? 'Pick what you want to create below. Parent options automatically filter child dropdowns.'
+                  : 'Create a semester or subject offering for an institute you administer.'}
               </p>
 
               <form onSubmit={createCatalogueItem} className="mt-6 space-y-6">

@@ -1,5 +1,19 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-emerald-50: #fdf2f3;
+  --color-emerald-100: #fbe4e6;
+  --color-emerald-200: #f7ccd0;
+  --color-emerald-300: #f0a4ab;
+  --color-emerald-400: #e5707b;
+  --color-emerald-500: #d44652;
+  --color-emerald-600: #bc363e;
+  --color-emerald-700: #9e2930;
+  --color-emerald-800: #84252b;
+  --color-emerald-900: #6e2328;
+  --color-emerald-950: #3c0e11;
+}
+
 :root {
   --background: #ffffff;
   --foreground: #1f2937;
@@ -7,19 +21,19 @@
   --card-foreground: #1f2937;
   --popover: #ffffff;
   --popover-foreground: #1f2937;
-  --primary: #00a859;
+  --primary: #bc363e;
   --primary-foreground: #ffffff;
   --secondary: #f3f4f6;
   --secondary-foreground: #1f2937;
   --muted: #f3f4f6;
   --muted-foreground: #6b7280;
-  --accent: #ecfdf5;
-  --accent-foreground: #065f46;
+  --accent: #fdf2f3;
+  --accent-foreground: #84252b;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --border: #e5e7eb;
   --input: #e5e7eb;
-  --ring: #00a859;
+  --ring: #bc363e;
   --radius: 0.5rem;
 }
 

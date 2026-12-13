@@ -10,20 +10,20 @@ export default function ComingSoonPage() {
         fill="none"
         aria-hidden="true"
       >
-        <circle cx="0" cy="0" r="220" stroke="#ECFDF5" strokeWidth="64" />
+        <circle cx="0" cy="0" r="220" stroke="#FDF2F3" strokeWidth="64" />
         <path
           d="M-20 140C72 132 132 72 140 -20"
-          stroke="#00A859"
+          stroke="#BC363E"
           strokeWidth="10"
           strokeLinecap="round"
         />
         <path
           d="M-15 196C106 184 184 106 196 -15"
-          stroke="#A7F3D0"
+          stroke="#F0A4AB"
           strokeWidth="4"
           strokeLinecap="round"
         />
-        <circle cx="176" cy="96" r="6" fill="#00A859" />
+        <circle cx="176" cy="96" r="6" fill="#BC363E" />
         <circle cx="88" cy="184" r="4.5" fill="#262626" />
       </svg>
 
@@ -34,20 +34,20 @@ export default function ComingSoonPage() {
         fill="none"
         aria-hidden="true"
       >
-        <circle cx="320" cy="320" r="220" stroke="#ECFDF5" strokeWidth="64" />
+        <circle cx="320" cy="320" r="220" stroke="#FDF2F3" strokeWidth="64" />
         <path
           d="M340 180C248 188 188 248 180 340"
-          stroke="#00A859"
+          stroke="#BC363E"
           strokeWidth="10"
           strokeLinecap="round"
         />
         <path
           d="M335 124C214 136 136 214 124 335"
-          stroke="#A7F3D0"
+          stroke="#F0A4AB"
           strokeWidth="4"
           strokeLinecap="round"
         />
-        <circle cx="144" cy="224" r="6" fill="#00A859" />
+        <circle cx="144" cy="224" r="6" fill="#BC363E" />
         <circle cx="232" cy="136" r="4.5" fill="#262626" />
       </svg>
 
@@ -66,7 +66,7 @@ export default function ComingSoonPage() {
 
         <div className="mt-3 flex flex-col items-center gap-3.5">
           <span
-            className="h-0.5 w-10 rounded-full bg-[#00A859]"
+            className="h-0.5 w-10 rounded-full bg-[#BC363E]"
             aria-hidden="true"
           />
           <h1 className="font-serif text-2xl italic tracking-wide text-neutral-800 sm:text-3xl">

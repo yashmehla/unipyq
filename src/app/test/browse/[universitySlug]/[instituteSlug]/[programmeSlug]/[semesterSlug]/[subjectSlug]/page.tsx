@@ -12,6 +12,8 @@ import {
 } from '@/features/catalogue/queries';
 import type { PyqExamType, ResourceType } from '@/types/database';
 
+export const revalidate = 120;
+
 interface Props {
   params: Promise<{
     universitySlug: string;
@@ -121,7 +123,7 @@ export default async function SubjectResourcesPage({
   const baseHref = `/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${subject.slug}`;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <main className="animate-page-in mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Breadcrumbs
         items={[
           { label: 'Browse', href: '/test/browse' },

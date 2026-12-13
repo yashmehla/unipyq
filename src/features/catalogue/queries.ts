@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { createPublicClient } from '@/lib/supabase/server';
 import { normalizeSubjectCode, tokenizeSubjectQuery } from './search-tokens';
 import type {
   Institute,
@@ -21,7 +21,7 @@ function isSupabaseConfigured(): boolean {
 
 export async function getUniversities(): Promise<University[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('universities')
     .select('*')
@@ -34,7 +34,7 @@ export async function getUniversityBySlug(
   slug: string
 ): Promise<University | null> {
   if (!isSupabaseConfigured()) return null;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('universities')
     .select('*')
@@ -48,7 +48,7 @@ export async function getInstitutesByUniversity(
   universityId: string
 ): Promise<Institute[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('institutes')
     .select('*')
@@ -63,7 +63,7 @@ export async function getInstituteBySlug(
   slug: string
 ): Promise<Institute | null> {
   if (!isSupabaseConfigured()) return null;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('institutes')
     .select('*')
@@ -78,7 +78,7 @@ export async function getProgrammesByUniversity(
   universityId: string
 ): Promise<Programme[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('programmes')
     .select('*')
@@ -93,7 +93,7 @@ export async function getProgrammeBySlug(
   slug: string
 ): Promise<Programme | null> {
   if (!isSupabaseConfigured()) return null;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('programmes')
     .select('*')
@@ -108,7 +108,7 @@ export async function getSemestersByProgramme(
   programmeId: string
 ): Promise<(Semester & { scheme?: Scheme | null })[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('semesters')
     .select('*, scheme:schemes(*)')
@@ -124,7 +124,7 @@ export async function getSemesterById(
   semesterId: string
 ): Promise<Semester | null> {
   if (!isSupabaseConfigured()) return null;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from('semesters')
     .select('*')
@@ -140,7 +140,7 @@ export async function getSubjectOfferingsForSemester(
   semesterId?: string
 ): Promise<SubjectOffering[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
   let semesterIds: string[] = [];
   if (semesterId) {
@@ -180,7 +180,7 @@ export async function getSubjectOfferingBySlug(
   semesterId?: string
 ): Promise<SubjectOffering | null> {
   if (!isSupabaseConfigured()) return null;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
   let semesterIds: string[] = [];
   if (semesterId) {
@@ -221,7 +221,7 @@ export async function getApprovedResourcesForSubject(
   filters: ResourceFilterOptions = {}
 ): Promise<Resource[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
   let offeringIds = [offering.id];
   if (offering.canonical_subject_id) {
@@ -283,7 +283,7 @@ export async function searchCatalogueAndResources(params: SearchParamsInput): Pr
     return { subjects: [], resources: [] };
   }
 
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { normalizedCode } = tokenizeSubjectQuery(params.q ?? '');
   const rawQuery = (params.q ?? '').trim();
 

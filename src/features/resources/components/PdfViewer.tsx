@@ -172,6 +172,25 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
     };
   }, [pageNumber, zoom, loading, fallbackMode, isFullscreen]);
 
+  // Prevent browser page-level pinch zoom when pinching inside the PDF viewport
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    function preventBrowserPinch(e: TouchEvent) {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+      }
+    }
+
+    container.addEventListener('touchmove', preventBrowserPinch, {
+      passive: false,
+    });
+    return () => {
+      container.removeEventListener('touchmove', preventBrowserPinch);
+    };
+  }, [loading, fallbackMode]);
+
   function handleZoomChange(nextZoom: number) {
     const container = containerRef.current;
     if (container && zoom > 0) {
@@ -276,7 +295,6 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
     const t1 = e.touches[0];
     const t2 = e.touches[1];
     if (!t1 || !t2) return;
-    e.preventDefault();
     const dist = getTouchDistance(t1, t2);
     const rawScale = dist / pinchStateRef.current.startDist;
     const clampedZoom = Math.max(
@@ -422,7 +440,7 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchEnd}
-        style={{ touchAction: 'pan-x pan-y pinch-zoom' }}
+        style={{ touchAction: 'pan-x pan-y' }}
         className={`relative min-h-0 flex-1 overflow-auto p-4 ${
           zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
         }`}

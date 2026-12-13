@@ -81,7 +81,7 @@ export default async function UploadDashboardPage() {
                 <span
                   className={`inline-flex w-fit rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
                     item.status === 'approved'
-                      ? 'bg-emerald-50 text-emerald-800'
+                      ? 'bg-green-50 text-green-800'
                       : item.status === 'rejected' || item.status === 'removed'
                         ? 'bg-red-50 text-red-700'
                         : 'bg-amber-50 text-amber-800'

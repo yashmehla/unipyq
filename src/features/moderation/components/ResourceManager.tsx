@@ -29,7 +29,7 @@ const resourceStatuses: ResourceStatus[] = [
 
 const statusClassNames: Record<ResourceStatus, string> = {
   pending: 'bg-amber-50 text-amber-800',
-  approved: 'bg-emerald-50 text-emerald-800',
+  approved: 'bg-green-50 text-green-800',
   rejected: 'bg-red-50 text-red-700',
   removed: 'bg-neutral-100 text-neutral-600',
 };
@@ -186,7 +186,7 @@ export function ResourceManager({ resources }: ResourceManagerProps) {
       {feedback && (
         <p
           className={`rounded-lg px-3 py-2 text-sm ${
-            feedback.isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'
+            feedback.isError ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800'
           }`}
           role={feedback.isError ? 'alert' : 'status'}
         >

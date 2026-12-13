@@ -38,7 +38,7 @@ async function listSubjectOfferings(
   const { data, error } = await query;
   if (error) throw new Error(`Could not load subject offerings: ${error.message}`);
   return (
-    (data as
+    (data as unknown as
       | (SubjectOffering & {
           institute: Pick<Institute, 'short_name'> | null;
           programme: Pick<Programme, 'short_name'> | null;

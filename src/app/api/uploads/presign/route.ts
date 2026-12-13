@@ -82,6 +82,8 @@ export async function POST(request: Request) {
 
   const storage = getStorageProvider();
   const key = generateRandomStorageKey('pending');
+  const requestOrigin =
+    request.headers.get('origin') ?? process.env.NEXT_PUBLIC_SITE_URL;
   let presigned: Awaited<ReturnType<typeof storage.createPresignedUpload>>;
   try {
     presigned = await storage.createPresignedUpload({
@@ -89,6 +91,7 @@ export async function POST(request: Request) {
       fileName: parsed.data.file_name,
       contentType: parsed.data.content_type,
       contentLength: parsed.data.file_size_bytes,
+      origin: requestOrigin,
     });
   } catch (error) {
     return NextResponse.json(

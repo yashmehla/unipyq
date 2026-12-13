@@ -15,6 +15,7 @@ export interface StorageProvider {
     fileName?: string;
     contentType: string;
     contentLength: number;
+    origin?: string;
   }): Promise<PresignedUploadResult>;
   getReadUrl(params: {
     key: string;

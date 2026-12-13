@@ -204,6 +204,7 @@ export async function createGoogleDriveUploadSession(params: {
   fileName?: string;
   contentType: string;
   contentLength: number;
+  origin?: string;
 }): Promise<string> {
   if (params.contentType !== 'application/pdf') {
     throw new Error('Only PDF files can be uploaded to UniPYQ Drive.');
@@ -218,16 +219,22 @@ export async function createGoogleDriveUploadSession(params: {
     ? safeName
     : `${safeName}.pdf`;
   const accessToken = await getAccessToken();
+  const uploadOrigin =
+    params.origin || process.env.NEXT_PUBLIC_SITE_URL || undefined;
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json; charset=UTF-8',
+    'X-Upload-Content-Type': params.contentType,
+    'X-Upload-Content-Length': String(params.contentLength),
+  };
+  if (uploadOrigin) {
+    headers.Origin = uploadOrigin;
+  }
   const response = await fetch(
     `${DRIVE_UPLOAD_API}/files?uploadType=resumable&fields=id`,
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json; charset=UTF-8',
-        'X-Upload-Content-Type': params.contentType,
-        'X-Upload-Content-Length': String(params.contentLength),
-      },
+      headers,
       body: JSON.stringify({
         name: fileName || 'UniPYQ upload.pdf',
         mimeType: params.contentType,

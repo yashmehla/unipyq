@@ -252,14 +252,15 @@ export async function createGoogleDriveUploadSession(params: {
   return sessionUrl;
 }
 
-export async function getGoogleDriveFirstBytes(
+export async function getGoogleDriveFileAndFirstBytes(
   key: string,
   byteCount: number
-): Promise<Uint8Array | null> {
+): Promise<{ fileId: string; firstBytes: Uint8Array | null } | null> {
   const file = await getFileForStorageKey(key);
   if (!file) return null;
 
   const accessToken = await getAccessToken();
+  const controller = new AbortController();
   const response = await fetch(
     `${DRIVE_API}/files/${encodeURIComponent(file.id)}?alt=media`,
     {
@@ -268,6 +269,7 @@ export async function getGoogleDriveFirstBytes(
         Range: `bytes=0-${Math.max(0, byteCount - 1)}`,
       },
       cache: 'no-store',
+      signal: controller.signal,
     }
   );
   if (!response.ok || !response.body) {
@@ -285,8 +287,16 @@ export async function getGoogleDriveFirstBytes(
     result.set(chunk, length);
     length += chunk.length;
   }
-  await reader.cancel();
-  return result.subarray(0, length);
+  controller.abort();
+  return { fileId: file.id, firstBytes: result.subarray(0, length) };
+}
+
+export async function getGoogleDriveFirstBytes(
+  key: string,
+  byteCount: number
+): Promise<Uint8Array | null> {
+  const res = await getGoogleDriveFileAndFirstBytes(key, byteCount);
+  return res?.firstBytes ?? null;
 }
 
 export async function getGoogleDriveFileIdForStorageKey(

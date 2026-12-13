@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/security/rate-limit';
-import { verifyTurnstileToken } from '@/lib/security/turnstile';
 import { getStorageProvider } from '@/features/storage';
 import {
   canModerateInstitute,
@@ -26,7 +25,6 @@ const createReportSchema = z.object({
     .min(8, 'Please describe the issue (at least 8 characters)')
     .max(1000),
   reporter_contact_email: z.string().trim().email().optional().or(z.literal('')),
-  turnstile_token: z.string().optional(),
 });
 
 const resolveReportSchema = z.object({
@@ -85,19 +83,6 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  if (!user) {
-    const turnstileOk = await verifyTurnstileToken(
-      parsed.data.turnstile_token,
-      ip
-    );
-    if (!turnstileOk) {
-      return NextResponse.json(
-        { error: 'Bot verification failed' },
-        { status: 400 }
-      );
-    }
-  }
 
   const { error } = await supabase.from('resource_reports').insert({
     resource_id: parsed.data.resource_id,

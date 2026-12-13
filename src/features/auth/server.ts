@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -10,7 +11,7 @@ import {
   getActiveInstituteAdminScopes,
 } from './permissions';
 
-export async function getAuthSession() {
+export const getAuthSession = cache(async () => {
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -41,7 +42,7 @@ export async function getAuthSession() {
     profile: (profile as Profile | null) ?? null,
     roles: ((roles as UserRoleRow[] | null) ?? []),
   };
-}
+});
 
 export async function requireUser() {
   const session = await getAuthSession();

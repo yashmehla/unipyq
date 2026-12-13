@@ -1,8 +1,10 @@
+import { cache } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Download, ExternalLink, FileText, Flag, Youtube } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getAuthSession } from '@/features/auth/server';
 import { getPublicEnv } from '@/lib/env';
 import { getStorageProvider } from '@/features/storage';
 import {
@@ -17,7 +19,7 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-async function getResource(id: string): Promise<Resource | null> {
+const getResource = cache(async (id: string): Promise<Resource | null> => {
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -31,7 +33,7 @@ async function getResource(id: string): Promise<Resource | null> {
     .eq('id', id)
     .maybeSingle();
   return (data as Resource | null) ?? null;
-}
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
@@ -67,12 +69,10 @@ export default async function ResourceDetailPage({ params }: Props) {
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { user } = await getAuthSession();
     if (user) {
       isSignedIn = true;
+      const supabase = await createClient();
       const [{ data: bm }, { data: prog }] = await Promise.all([
         supabase
           .from('bookmarks')

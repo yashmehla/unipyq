@@ -12,50 +12,41 @@ import type {
 } from '@/types/database';
 import type { User } from '@supabase/supabase-js';
 
-async function listAllUsers(admin: ReturnType<typeof createAdminClient>) {
-  const users: User[] = [];
-  const perPage = 1000;
-  for (let page = 1; page <= 100; page += 1) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
-    if (error) throw new Error(`Could not load users: ${error.message}`);
-    users.push(...data.users);
-    if (data.users.length < perPage) return users;
-  }
-  throw new Error('User list exceeded the supported administrative page limit');
+async function listRecentUsers(admin: ReturnType<typeof createAdminClient>) {
+  const { data, error } = await admin.auth.admin.listUsers({
+    page: 1,
+    perPage: 200,
+  });
+  if (error) throw new Error(`Could not load users: ${error.message}`);
+  return data.users as User[];
 }
 
-async function listAllSubjectOfferings(
+async function listSubjectOfferings(
   admin: ReturnType<typeof createAdminClient>,
   isSuperAdmin: boolean,
   managedInstituteIds: string[]
 ) {
-  const subjectOfferings: (SubjectOffering & {
-    institute: Pick<Institute, 'short_name'> | null;
-    programme: Pick<Programme, 'short_name'> | null;
-    scheme: Pick<Scheme, 'code'> | null;
-    semester: Pick<Semester, 'label' | 'number'> | null;
-  })[] = [];
-  const perPage = 1000;
+  let query = admin
+    .from('subject_offerings')
+    .select(
+      'id, university_id, institute_id, programme_id, scheme_id, semester_id, canonical_subject_id, subject_code, normalized_code, subject_name, slug, is_active, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
+    )
+    .order('subject_code')
+    .limit(500);
+  if (!isSuperAdmin) query = query.in('institute_id', managedInstituteIds);
 
-  for (let offset = 0; offset < 100_000; offset += perPage) {
-    let query = admin
-      .from('subject_offerings')
-      .select(
-        '*, institute:institutes(short_name), programme:programmes(short_name), scheme:schemes(code), semester:semesters(label, number)'
-      )
-      .order('subject_code')
-      .order('id')
-      .range(offset, offset + perPage - 1);
-    if (!isSuperAdmin) query = query.in('institute_id', managedInstituteIds);
-
-    const { data, error } = await query;
-    if (error) throw new Error(`Could not load subject offerings: ${error.message}`);
-    const page = (data as typeof subjectOfferings | null) ?? [];
-    subjectOfferings.push(...page);
-    if (page.length < perPage) return subjectOfferings;
-  }
-
-  throw new Error('Subject offering list exceeded the supported administrative page limit');
+  const { data, error } = await query;
+  if (error) throw new Error(`Could not load subject offerings: ${error.message}`);
+  return (
+    (data as
+      | (SubjectOffering & {
+          institute: Pick<Institute, 'short_name'> | null;
+          programme: Pick<Programme, 'short_name'> | null;
+          scheme: Pick<Scheme, 'code'> | null;
+          semester: Pick<Semester, 'label' | 'number'> | null;
+        })[]
+      | null) ?? []
+  );
 }
 
 export default async function AdminPage() {
@@ -129,14 +120,14 @@ export default async function AdminPage() {
     universitiesQuery,
     programmesQuery,
     schemesQuery,
-    listAllSubjectOfferings(admin, isSuperAdmin, managedInstituteIds),
+    listSubjectOfferings(admin, isSuperAdmin, managedInstituteIds),
     isSuperAdmin
       ? Promise.resolve({ data: [], error: null })
       : admin
           .from('profiles')
           .select('id')
           .in('institute_id', managedInstituteIds),
-    listAllUsers(admin),
+    listRecentUsers(admin),
   ]);
 
   const queryError = [

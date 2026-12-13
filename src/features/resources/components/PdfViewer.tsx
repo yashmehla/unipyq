@@ -228,7 +228,7 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
   return (
     <div
       className={`flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100 ${
-        isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''
+        isFullscreen ? 'fixed inset-0 z-50 h-[100dvh] rounded-none' : 'h-[78vh]'
       }`}
     >
       {/* Toolbar */}
@@ -317,7 +317,7 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
         onPointerCancel={handlePointerUp}
         className={`relative min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto p-4 ${
           zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
-        } ${isFullscreen ? 'h-full' : 'h-[78vh]'}`}
+        }`}
       >
         {loading ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-neutral-600">

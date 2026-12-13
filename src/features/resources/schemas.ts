@@ -23,6 +23,7 @@ export const presignUploadSchema = z.object({
 export const createResourceSchema = z
   .object({
     subject_offering_id: z.string().uuid('Select a subject'),
+    institute_id: z.string().uuid().optional().nullable(),
     resource_type: z.enum(['pyq', 'note', 'video_link']),
     scope: z.enum(['university', 'institute', 'shared']),
     pyq_exam_type: z

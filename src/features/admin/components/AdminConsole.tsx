@@ -125,9 +125,9 @@ export function AdminConsole({
   const [catalogueMode, setCatalogueMode] = useState<
     'edit' | 'create' | 'bulk' | 'delete'
   >('edit');
-  const [catalogueEditor, setCatalogueEditor] = useState<'subjects' | 'schemes'>(
-    'subjects'
-  );
+  const [catalogueEditor, setCatalogueEditor] = useState<
+    'subjects' | 'semesters' | 'schemes' | 'programmes'
+  >('subjects');
 
   // Auto-publish setting state
   const [autoEnabled, setAutoEnabled] = useState(autoPublishSetting.enabled);
@@ -253,6 +253,44 @@ export function AdminConsole({
   const [schemeEffectiveYear, setSchemeEffectiveYear] = useState(
     selectedScheme?.effective_from_year?.toString() ?? ''
   );
+  const [editSemesterId, setEditSemesterId] = useState(semesters[0]?.id ?? '');
+  const selectedSemester = semesters.find((semester) => semester.id === editSemesterId);
+  const [semesterLabelEdit, setSemesterLabelEdit] = useState(selectedSemester?.label ?? '');
+  const [semesterNumberEdit, setSemesterNumberEdit] = useState(
+    selectedSemester?.number?.toString() ?? '1'
+  );
+  const [editProgrammeId, setEditProgrammeId] = useState(programmes[0]?.id ?? '');
+  const selectedProgramme = programmes.find((prog) => prog.id === editProgrammeId);
+  const [programmeNameEdit, setProgrammeNameEdit] = useState(selectedProgramme?.name ?? '');
+  const [programmeShortEdit, setProgrammeShortEdit] = useState(
+    selectedProgramme?.short_name ?? ''
+  );
+  const [programmeSlugEdit, setProgrammeSlugEdit] = useState(selectedProgramme?.slug ?? '');
+  const [programmeDurationEdit, setProgrammeDurationEdit] = useState(
+    selectedProgramme?.duration_semesters?.toString() ?? '8'
+  );
+  const [programmeActiveEdit, setProgrammeActiveEdit] = useState(
+    selectedProgramme?.is_active ?? true
+  );
+
+  function chooseSemester(id: string) {
+    const item = semesters.find((s) => s.id === id);
+    setEditSemesterId(id);
+    setSemesterLabelEdit(item?.label ?? '');
+    setSemesterNumberEdit(item?.number?.toString() ?? '1');
+    setEditMsg(null);
+  }
+
+  function chooseProgramme(id: string) {
+    const item = programmes.find((p) => p.id === id);
+    setEditProgrammeId(id);
+    setProgrammeNameEdit(item?.name ?? '');
+    setProgrammeShortEdit(item?.short_name ?? '');
+    setProgrammeSlugEdit(item?.slug ?? '');
+    setProgrammeDurationEdit(item?.duration_semesters?.toString() ?? '8');
+    setProgrammeActiveEdit(item?.is_active ?? true);
+    setEditMsg(null);
+  }
   const [schemeActive, setSchemeActive] = useState(
     selectedScheme?.is_active ?? true
   );
@@ -861,7 +899,7 @@ export function AdminConsole({
                   : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
             >
-              Edit Subjects &amp; Schemes
+              Edit Subjects, Semesters &amp; Schemes
             </button>
             <button
               type="button"
@@ -1272,19 +1310,45 @@ export function AdminConsole({
             >
               Subjects <span className="ml-1 opacity-75">({subjectOfferings.length})</span>
             </button>
+            <button
+              type="button"
+              aria-pressed={catalogueEditor === 'semesters'}
+              onClick={() => setCatalogueEditor('semesters')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                catalogueEditor === 'semesters'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              Semesters <span className="ml-1 opacity-75">({semesters.length})</span>
+            </button>
             {isSuperAdmin && (
-              <button
-                type="button"
-                aria-pressed={catalogueEditor === 'schemes'}
-                onClick={() => setCatalogueEditor('schemes')}
-                className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                  catalogueEditor === 'schemes'
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                Schemes <span className="ml-1 opacity-75">({schemes.length})</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  aria-pressed={catalogueEditor === 'schemes'}
+                  onClick={() => setCatalogueEditor('schemes')}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                    catalogueEditor === 'schemes'
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                  }`}
+                >
+                  Schemes <span className="ml-1 opacity-75">({schemes.length})</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={catalogueEditor === 'programmes'}
+                  onClick={() => setCatalogueEditor('programmes')}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                    catalogueEditor === 'programmes'
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                  }`}
+                >
+                  Programmes <span className="ml-1 opacity-75">({programmes.length})</span>
+                </button>
+              </>
             )}
           </div>
           <div className="max-w-5xl">
@@ -1555,6 +1619,175 @@ export function AdminConsole({
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {savingCatalogue ? 'Saving...' : 'Save scheme'}
+              </button>
+            </form>
+          )}
+
+          {catalogueEditor === 'semesters' && (
+            <form
+              onSubmit={(e) =>
+                updateCatalogueItem(e, {
+                  kind: 'semester',
+                  id: editSemesterId,
+                  label: semesterLabelEdit,
+                  number: Number(semesterNumberEdit),
+                })
+              }
+              className="space-y-3"
+            >
+              <h3 className="font-medium text-neutral-900">Semester settings</h3>
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Select semester</span>
+                <select
+                  value={editSemesterId}
+                  onChange={(e) => chooseSemester(e.target.value)}
+                  required
+                  disabled={!semesters.length}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {semesters.map((semester) => {
+                    const prog = programmes.find((p) => p.id === semester.programme_id);
+                    const sch = schemes.find((s) => s.id === semester.scheme_id);
+                    return (
+                      <option key={semester.id} value={semester.id}>
+                        {semester.label} (Sem {semester.number} · {prog?.short_name ?? 'Programme'} · {sch?.code ?? 'Scheme'})
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Semester label</span>
+                  <input
+                    value={semesterLabelEdit}
+                    onChange={(e) => setSemesterLabelEdit(e.target.value)}
+                    required
+                    minLength={1}
+                    maxLength={40}
+                    placeholder="e.g. Semester 1 (Group A)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Semester number (1 to 16)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    required
+                    value={semesterNumberEdit}
+                    onChange={(e) => setSemesterNumberEdit(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={!editSemesterId || savingCatalogue}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {savingCatalogue ? 'Saving...' : 'Save semester'}
+              </button>
+            </form>
+          )}
+
+          {isSuperAdmin && catalogueEditor === 'programmes' && (
+            <form
+              onSubmit={(e) =>
+                updateCatalogueItem(e, {
+                  kind: 'programme',
+                  id: editProgrammeId,
+                  name: programmeNameEdit,
+                  short_name: programmeShortEdit,
+                  slug: programmeSlugEdit,
+                  duration_semesters: Number(programmeDurationEdit),
+                  is_active: programmeActiveEdit,
+                })
+              }
+              className="space-y-3"
+            >
+              <h3 className="font-medium text-neutral-900">Programme settings</h3>
+              <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                <span>Select programme</span>
+                <select
+                  value={editProgrammeId}
+                  onChange={(e) => chooseProgramme(e.target.value)}
+                  required
+                  disabled={!programmes.length}
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+                >
+                  {programmes.map((prog) => (
+                    <option key={prog.id} value={prog.id}>
+                      {prog.short_name}: {prog.name}
+                      {prog.is_active ? '' : ' (inactive)'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Programme name</span>
+                  <input
+                    value={programmeNameEdit}
+                    onChange={(e) => setProgrammeNameEdit(e.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={160}
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Short name</span>
+                  <input
+                    value={programmeShortEdit}
+                    onChange={(e) => setProgrammeShortEdit(e.target.value)}
+                    required
+                    minLength={1}
+                    maxLength={40}
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                  <span>URL slug</span>
+                  <input
+                    value={programmeSlugEdit}
+                    onChange={(e) => setProgrammeSlugEdit(e.target.value)}
+                    required
+                    pattern="[a-z0-9-]+"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-neutral-700">
+                  <span>Length (semesters)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    required
+                    value={programmeDurationEdit}
+                    onChange={(e) => setProgrammeDurationEdit(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-neutral-700">
+                <input
+                  type="checkbox"
+                  checked={programmeActiveEdit}
+                  onChange={(e) => setProgrammeActiveEdit(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                Programme is active and visible
+              </label>
+              <button
+                type="submit"
+                disabled={!editProgrammeId || savingCatalogue}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {savingCatalogue ? 'Saving...' : 'Save programme'}
               </button>
             </form>
           )}

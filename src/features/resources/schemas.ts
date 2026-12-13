@@ -48,7 +48,6 @@ export const createResourceSchema = z
     contributor_name: z.string().trim().max(100).optional(),
     class_or_teacher_source: z.string().trim().max(120).optional(),
     original_material_confirmed: z.boolean().default(false),
-    turnstile_token: z.string().optional(),
   })
   .superRefine((val, ctx) => {
     if (val.resource_type === 'pyq' && !val.pyq_exam_type) {

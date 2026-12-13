@@ -9,7 +9,6 @@ const serverEnvSchema = z.object({
   R2_PRIVATE_BUCKET: z.string().optional(),
   R2_PUBLIC_BUCKET: z.string().optional(),
   R2_PUBLIC_BASE_URL: z.string().optional(),
-  TURNSTILE_SECRET_KEY: z.string().optional(),
   ADMIN_EMAIL: z.string().email().default('codelabs@jmit.ac.in'),
   ADMINPASS: z.string().optional(),
   SENTRY_ENABLED: z

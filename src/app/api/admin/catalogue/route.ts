@@ -328,22 +328,74 @@ export async function POST(request: Request) {
       );
     }
 
-    const res = await admin
+    const normalizedCode = d.subject_code.replace(/[^a-z0-9]/gi, '').toUpperCase();
+    let existingQuery = admin
       .from('subject_offerings')
-      .insert({
-        university_id: d.university_id,
-        institute_id: d.institute_id || null,
-        programme_id: d.programme_id,
-        scheme_id: d.scheme_id,
-        semester_id: d.semester_id,
-        subject_code: d.subject_code,
-        subject_name: d.subject_name,
-        slug: d.slug,
-      })
-      .select('id')
-      .single();
-    insertError = res.error;
-    createdId = (res.data?.id as string | undefined) ?? null;
+      .select('id, canonical_subject_id')
+      .eq('university_id', d.university_id)
+      .eq('programme_id', d.programme_id)
+      .eq('scheme_id', d.scheme_id)
+      .eq('semester_id', d.semester_id)
+      .eq('normalized_code', normalizedCode);
+    existingQuery = d.institute_id
+      ? existingQuery.eq('institute_id', d.institute_id)
+      : existingQuery.is('institute_id', null);
+    const { data: existingList } = await existingQuery.limit(1);
+    const existingOffering = existingList?.[0];
+
+    if (existingOffering) {
+      const { error: updateExistingError } = await admin
+        .from('subject_offerings')
+        .update({
+          subject_code: d.subject_code,
+          subject_name: d.subject_name,
+        })
+        .eq('id', existingOffering.id);
+      if (updateExistingError) {
+        insertError = updateExistingError;
+      } else {
+        await admin
+          .from('resources')
+          .update({
+            subject_code: d.subject_code,
+            subject_name: d.subject_name,
+          })
+          .eq('subject_offering_id', existingOffering.id);
+        if (existingOffering.canonical_subject_id) {
+          const { count } = await admin
+            .from('subject_offerings')
+            .select('id', { count: 'exact', head: true })
+            .eq('canonical_subject_id', existingOffering.canonical_subject_id);
+          if (count === 1) {
+            await admin
+              .from('subjects')
+              .update({
+                canonical_code: d.subject_code,
+                name: d.subject_name,
+              })
+              .eq('id', existingOffering.canonical_subject_id);
+          }
+        }
+        createdId = existingOffering.id;
+      }
+    } else {
+      const res = await admin
+        .from('subject_offerings')
+        .insert({
+          university_id: d.university_id,
+          institute_id: d.institute_id || null,
+          programme_id: d.programme_id,
+          scheme_id: d.scheme_id,
+          semester_id: d.semester_id,
+          subject_code: d.subject_code,
+          subject_name: d.subject_name,
+          slug: d.slug,
+        })
+        .select('id')
+        .single();
+      insertError = res.error;
+      createdId = (res.data?.id as string | undefined) ?? null;
+    }
   }
 
   if (insertError) {

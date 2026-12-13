@@ -12,7 +12,7 @@ import type { UserRoleRow } from '@/types/database';
 
 const importPayloadSchema = z.object({
   csv: z.string().max(500_000),
-  mode: z.enum(['add', 'update']).default('add'),
+  mode: z.enum(['add', 'update', 'upsert']).default('upsert'),
   dryRun: z.boolean().default(true),
   university_id: z.string().uuid(),
   institute_id: z.string().uuid().nullable(),
@@ -145,24 +145,6 @@ export async function POST(request: Request) {
     });
   }
 
-  const modeErrors = csvResult.validRows
-    .filter((row) => row.data.action !== context.mode)
-    .map((row) => ({
-      lineNumber: row.lineNumber,
-      message:
-        context.mode === 'add'
-          ? 'This row identifies an existing subject. Switch to “Update existing subjects” to edit it.'
-          : 'This row adds a new subject. Switch to “Add new subjects” to import it.',
-    }));
-  if (modeErrors.length > 0) {
-    return NextResponse.json({
-      dryRun: true,
-      validCount: 0,
-      errors: modeErrors.slice(0, 10),
-      errorCount: modeErrors.length,
-      preview: [],
-    });
-  }
   if (csvResult.validRows.length > 1000) {
     return NextResponse.json({ error: 'Bulk imports and updates are limited to 1,000 subjects per file' }, { status: 400 });
   }
@@ -186,7 +168,7 @@ export async function POST(request: Request) {
       const normalizedCode = row.data.subject_code.replace(/[^a-z0-9]/gi, '').toUpperCase();
       let existingQuery = admin
         .from('subject_offerings')
-        .select('id')
+        .select('id, canonical_subject_id, subject_code, subject_name')
         .eq('university_id', context.university_id)
         .eq('programme_id', context.programme_id)
         .eq('scheme_id', context.scheme_id)
@@ -201,10 +183,17 @@ export async function POST(request: Request) {
           lineNumber: row.lineNumber,
           message: 'Could not check whether this subject already exists',
         });
-      } else if (existing?.length) {
-        resolveErrors.push({
+      } else if (existing?.length && existing[0]) {
+        const existingOffering = existing[0];
+        resolvedRows.push({
+          action: 'update',
           lineNumber: row.lineNumber,
-          message: 'This subject code already exists here. Switch to Update existing subjects if you meant to change it.',
+          offeringId: existingOffering.id,
+          canonicalSubjectId: existingOffering.canonical_subject_id,
+          changed:
+            existingOffering.subject_code !== row.data.subject_code ||
+            existingOffering.subject_name !== row.data.subject_name,
+          data: row.data,
         });
       } else {
         resolvedRows.push({
@@ -277,10 +266,16 @@ export async function POST(request: Request) {
     const unchangedCount = resolvedRows.filter(
       (row) => row.action === 'update' && !row.changed
     ).length;
-    const changeCount = resolvedRows.length - unchangedCount;
+    const addCount = resolvedRows.filter((row) => row.action === 'add').length;
+    const updateCount = resolvedRows.filter(
+      (row) => row.action === 'update' && row.changed
+    ).length;
+    const changeCount = addCount + updateCount;
     return NextResponse.json({
       dryRun: true,
       validCount: changeCount,
+      addCount,
+      updateCount,
       unchangedCount,
       errors: resolveErrors.slice(0, 10),
       errorCount: resolveErrors.length,

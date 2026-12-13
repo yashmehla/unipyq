@@ -223,12 +223,26 @@ export async function getApprovedResourcesForSubject(
   if (!isSupabaseConfigured()) return [];
   const supabase = await createClient();
 
+  let offeringIds = [offering.id];
+  if (offering.canonical_subject_id) {
+    const { data: eqOfferings } = await supabase
+      .from('subject_offerings')
+      .select('id')
+      .eq('canonical_subject_id', offering.canonical_subject_id)
+      .eq('is_active', true);
+
+    const ids = ((eqOfferings as { id: string }[] | null) ?? []).map((o) => o.id);
+    if (ids.length > 0) {
+      offeringIds = ids;
+    }
+  }
+
   // University-wide end-sem/shared papers OR this institute's mid-sem/notes/videos
   let query = supabase
     .from('resources')
     .select('*')
     .eq('status', 'approved')
-    .eq('subject_offering_id', offering.id)
+    .in('subject_offering_id', offeringIds)
     .or(
       `scope.eq.university,scope.eq.shared,and(scope.eq.institute,institute_id.eq.${instituteId})`
     )

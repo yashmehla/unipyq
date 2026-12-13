@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { LegalNoticeBanner } from '@/components/legal/LegalNoticeBanner';
 import { getPublicEnv } from '@/lib/env';
 
 export const metadata: Metadata = {
@@ -12,7 +11,6 @@ export default function TakedownPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <LegalNoticeBanner />
       <h1 className="text-2xl font-semibold text-neutral-900">
         Copyright &amp; Takedown Policy
       </h1>

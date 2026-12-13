@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { LegalNoticeBanner } from '@/components/legal/LegalNoticeBanner';
 
 export const metadata: Metadata = {
   title: 'Terms of Use & Contributor Terms',
@@ -8,7 +7,6 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <LegalNoticeBanner />
       <h1 className="text-2xl font-semibold text-neutral-900">
         Terms of Use &amp; Contributor Terms
       </h1>

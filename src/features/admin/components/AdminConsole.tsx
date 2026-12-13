@@ -40,6 +40,8 @@ interface AdminUserSummary {
 interface CsvImportResult {
   dryRun?: boolean;
   validCount?: number;
+  addCount?: number;
+  updateCount?: number;
   createdCount?: number;
   updatedCount?: number;
   unchangedCount?: number;
@@ -1622,62 +1624,12 @@ export function AdminConsole({
           {catalogueMode === 'bulk' && (
             <section className="space-y-6 rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">
               <div>
-                <div>
-                  <h2 className="mt-1 text-lg font-semibold text-neutral-900">
-                    Import subjects from CSV
-                  </h2>
-                  <p className="mt-1 max-w-3xl text-sm text-neutral-600">
-                    Add a whole subject list at once. Existing subjects are never changed in add mode.
-                    Updating existing subjects is a separate, explicit workflow.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  aria-pressed={csvMode === 'add'}
-                  onClick={() => {
-                    setCsvMode('add');
-                    setCsvReady(false);
-                    setCsvResult(null);
-                    setCsvError(null);
-                  }}
-                  className={`rounded-xl border p-4 text-left ${
-                    csvMode === 'add'
-                      ? 'border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700'
-                      : 'border-neutral-200 bg-white hover:border-neutral-300'
-                  }`}
-                >
-                  <span className="block text-sm font-semibold text-neutral-900">
-                    Add new subjects
-                  </span>
-                  <span className="mt-1 block text-xs text-neutral-600">
-                    Import many new subject codes and names. No current code or record ID needed.
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={csvMode === 'update'}
-                  onClick={() => {
-                    setCsvMode('update');
-                    setCsvReady(false);
-                    setCsvResult(null);
-                    setCsvError(null);
-                  }}
-                  className={`rounded-xl border p-4 text-left ${
-                    csvMode === 'update'
-                      ? 'border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700'
-                      : 'border-neutral-200 bg-white hover:border-neutral-300'
-                  }`}
-                >
-                  <span className="block text-sm font-semibold text-neutral-900">
-                    Update selected existing subjects
-                  </span>
-                  <span className="mt-1 block text-xs text-neutral-600">
-                    Only changed rows are updated; untouched rows are skipped automatically.
-                  </span>
-                </button>
+                <h2 className="mt-1 text-lg font-semibold text-neutral-900">
+                  Import or update subjects from CSV
+                </h2>
+                <p className="mt-1 max-w-3xl text-sm text-neutral-600">
+                  Adding and updating use the same CSV workflow. If a subject code already exists in the selected context, its name is updated while keeping all existing uploaded files; if it does not exist, it is added.
+                </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -1794,38 +1746,26 @@ export function AdminConsole({
                 <p className="text-sm text-neutral-700">
                   {bulkOfferings.length} existing subject{bulkOfferings.length === 1 ? '' : 's'} in this selection.
                 </p>
-                {csvMode === 'add' ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={downloadAddSubjectsCsvTemplate}
-                      className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
-                    >
-                      Download blank add template
-                    </button>
-                    <p className="w-full text-xs text-neutral-600">
-                      Use two columns: <code>subject_code,subject_name</code>. Example:
-                      <code> CS-401,Operating Systems</code>. Each row adds one subject;
-                      URL slugs are generated automatically. Existing rows are not touched.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={downloadSubjectsCsv}
-                      disabled={!bulkOfferings.length}
-                      className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
-                    >
-                      Download existing subjects to update
-                    </button>
-                    <p className="w-full text-xs text-neutral-600">
-                      Edit only the rows you want to change in the downloaded file. Keep each row&apos;s
-                      record ID or current code so the importer can find the exact existing subject.
-                      Subjects omitted from the file are unchanged.
-                    </p>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={downloadAddSubjectsCsvTemplate}
+                  className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
+                >
+                  Download blank template
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadSubjectsCsv}
+                  disabled={!bulkOfferings.length}
+                  className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
+                >
+                  Download existing subjects CSV
+                </button>
+                <p className="w-full text-xs text-neutral-600">
+                  Use two columns: <code>subject_code,subject_name</code> (e.g.{' '}
+                  <code>CS-401,Operating Systems</code>). Existing subject codes will have their
+                  name updated with existing files preserved; new codes will be added.
+                </p>
               </div>
 
               <div className="space-y-3">
@@ -1881,7 +1821,7 @@ export function AdminConsole({
                   }
                   className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
                 >
-                  {csvLoading ? 'Checking...' : `1. Check ${csvMode === 'add' ? 'additions' : 'updates'}`}
+                  {csvLoading ? 'Checking...' : '1. Check CSV'}
                 </button>
                 <button
                   type="button"
@@ -1889,12 +1829,11 @@ export function AdminConsole({
                   disabled={
                     !csvReady ||
                     !bulkContextReady ||
-                    (csvMode === 'update' && !bulkOfferings.length) ||
                     csvLoading
                   }
                   className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {`2. Apply ${csvMode === 'add' ? 'additions' : 'updates'}`}
+                  2. Apply CSV Changes
                 </button>
                 {csvReady && (
                   <span
@@ -1917,10 +1856,8 @@ export function AdminConsole({
                     {csvResult.dryRun
                       ? csvResult.errors?.length
                         ? 'Please fix the listed CSV issues and check again. No changes were made.'
-                        : `${csvResult.validCount ?? 0} subjects will be ${csvMode === 'add' ? 'added' : 'updated'}; ${csvResult.unchangedCount ?? 0} unchanged rows will be skipped. No changes have been made yet.`
-                      : csvMode === 'add'
-                        ? `${csvResult.createdCount ?? 0} subjects added.`
-                        : `${csvResult.updatedCount ?? 0} subjects updated; ${csvResult.unchangedCount ?? 0} unchanged rows skipped.`}
+                        : `${csvResult.addCount ?? 0} subject(s) will be added, ${csvResult.updateCount ?? 0} updated, and ${csvResult.unchangedCount ?? 0} unchanged skipped. No changes have been made yet.`
+                      : `${csvResult.createdCount ?? 0} subject(s) added, ${csvResult.updatedCount ?? 0} updated, ${csvResult.unchangedCount ?? 0} unchanged skipped.`}
                   </p>
                   {!!csvResult.errors?.length && (
                     <div className="space-y-2">

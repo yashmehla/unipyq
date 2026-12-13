@@ -77,7 +77,7 @@ export default async function SemesterSubjectsPage({ params, searchParams }: Pro
   const semQuery = selectedSemesterId ? `?sem=${encodeURIComponent(selectedSemesterId)}` : '';
 
   return (
-    <main className="animate-page-in mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <main className="animate-page-in mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <Breadcrumbs
         items={[
           { label: 'Browse', href: '/test/browse' },
@@ -106,27 +106,27 @@ export default async function SemesterSubjectsPage({ params, searchParams }: Pro
           No subjects listed for {semesterHeading} yet.
         </div>
       ) : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {subjects.map((sub) => (
             <Link
               key={sub.id}
               href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}${semQuery}`}
-              className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-5 transition duration-150 hover:border-emerald-500 hover:shadow-sm active:scale-[0.99]"
+              className="group flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 transition duration-150 hover:border-emerald-500 hover:shadow-sm active:scale-[0.98] sm:flex-col sm:items-stretch sm:justify-between sm:p-5"
             >
-              <div>
-                <div className="flex items-center justify-between">
-                  <BookMarked className="h-5 w-5 text-emerald-600" />
-                  <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-medium text-emerald-800">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 sm:justify-between">
+                  <BookMarked className="hidden h-5 w-5 shrink-0 text-emerald-600 sm:block" />
+                  <span className="inline-block rounded bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 sm:text-xs">
                     {sub.subject_code}
                   </span>
                 </div>
-                <h2 className="mt-3 font-medium text-neutral-900">
+                <h2 className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug text-neutral-900 sm:mt-3 sm:text-base">
                   {sub.subject_name}
                 </h2>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                Open papers &amp; notes
-                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 sm:mt-4">
+                <span className="hidden sm:inline">Open papers &amp; notes</span>
+                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5 sm:h-3.5 sm:w-3.5" />
               </span>
             </Link>
           ))}

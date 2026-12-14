@@ -28,15 +28,21 @@ export default async function HomePage() {
                 width={340}
                 height={340}
                 priority
-                className="h-56 w-auto max-w-none select-none object-contain sm:h-64"
+                className="h-56 w-auto max-w-none select-none object-contain sm:h-64 dark:hidden"
+              />
+              <Image
+                src="/logo-dark.png"
+                alt="UniPYQ - A CodeLABS Project"
+                width={340}
+                height={340}
+                priority
+                className="hidden h-56 w-auto max-w-none select-none object-contain sm:h-64 dark:block"
               />
             </div>
 
-            <div className="mt-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
-              <span className="h-px w-5 bg-emerald-400" />
-              <span>Open Student Archive &middot; No Login Required</span>
-              <span className="h-px w-5 bg-emerald-400" />
-            </div>
+            <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
+              Open Student Archive &middot; No Login Required
+            </p>
 
             <h1 className="font-serif mt-4 max-w-3xl text-3xl font-medium tracking-tight text-neutral-950 sm:text-5xl sm:leading-[1.12]">
               Previous-year papers, notes, and curated lectures for your

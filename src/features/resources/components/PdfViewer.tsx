@@ -55,7 +55,6 @@ export function PdfViewer({
   >(new Map());
   const renderedKeyRef = useRef<Map<number, string>>(new Map());
   const visiblePagesRef = useRef<Set<number>>(new Set([1]));
-  const pageRatiosRef = useRef<Map<number, number>>(new Map());
   const baseWidthRef = useRef<number>(680);
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
   const initialPageRef = useRef<number>(1);
@@ -312,7 +311,6 @@ export function PdfViewer({
 
           if (entry.isIntersecting) {
             visiblePagesRef.current.add(p);
-            pageRatiosRef.current.set(p, entry.intersectionRatio);
             void renderPageNumber(p, zoomRef.current);
             if (p + 1 <= numPages) {
               visiblePagesRef.current.add(p + 1);
@@ -320,27 +318,13 @@ export function PdfViewer({
             }
           } else {
             visiblePagesRef.current.delete(p);
-            pageRatiosRef.current.delete(p);
           }
-        }
-
-        let bestVisiblePage: number | null = null;
-        let bestRatio = 0;
-        pageRatiosRef.current.forEach((ratio, p) => {
-          if (ratio > bestRatio) {
-            bestRatio = ratio;
-            bestVisiblePage = p;
-          }
-        });
-
-        if (bestVisiblePage !== null) {
-          setPageNumber(bestVisiblePage);
         }
       },
       {
         root: container,
         rootMargin: '450px 0px',
-        threshold: [0.05, 0.25, 0.5, 0.75],
+        threshold: [0.01],
       }
     );
 
@@ -414,6 +398,31 @@ export function PdfViewer({
       container.removeEventListener('touchmove', preventBrowserPinch);
     };
   }, [loading, fallbackMode]);
+
+  function handleContainerScroll() {
+    const container = containerRef.current;
+    if (!container || numPages <= 0) return;
+    const rect = container.getBoundingClientRect();
+    const probeY = rect.top + rect.height * 0.35;
+
+    let activePage = 1;
+    let minDist = Infinity;
+    for (let p = 1; p <= numPages; p++) {
+      const el = pageWrapperRefs.current.get(p);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (probeY >= r.top && probeY <= r.bottom) {
+        activePage = p;
+        break;
+      }
+      const dist = Math.min(Math.abs(probeY - r.top), Math.abs(probeY - r.bottom));
+      if (dist < minDist) {
+        minDist = dist;
+        activePage = p;
+      }
+    }
+    setPageNumber((prev) => (prev === activePage ? prev : activePage));
+  }
 
   function jumpToPage(targetPage: number) {
     const clamped = Math.max(1, Math.min(numPages, targetPage));
@@ -720,6 +729,7 @@ export function PdfViewer({
       {/* Continuous scrollable multi-page canvas viewport */}
       <div
         ref={containerRef}
+        onScroll={handleContainerScroll}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

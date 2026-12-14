@@ -48,7 +48,7 @@ export default async function InstitutePage({ params }: Props) {
         ]}
       />
 
-      <h1 className="text-2xl font-semibold text-neutral-900">
+      <h1 className="font-serif text-2xl font-medium text-neutral-950 sm:text-3xl">
         {institute.short_name} · {institute.name}
       </h1>
       <p className="mt-1 text-sm text-neutral-600">

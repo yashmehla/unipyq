@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @theme {
+  --font-serif: var(--font-serif), Georgia, 'Times New Roman', serif;
   --color-emerald-50: #fdf2f3;
   --color-emerald-100: #fbe4e6;
   --color-emerald-200: #f7ccd0;
@@ -73,6 +74,14 @@ body {
 
 .animate-page-in {
   animation: unipyq-fade-in 0.22s ease-out both;
+}
+
+.bg-paper-grid {
+  background-color: #f4f3ef;
+  background-image:
+    radial-gradient(60% 55% at 50% 0%, rgba(188, 54, 62, 0.08) 0%, rgba(244, 243, 239, 0) 100%),
+    radial-gradient(#dedcd4 1px, transparent 1px);
+  background-size: 100% 100%, 22px 22px;
 }
 
 @media (prefers-reduced-motion: reduce) {

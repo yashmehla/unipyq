@@ -43,15 +43,15 @@ export default async function SearchPage({ searchParams }: Props) {
   ]);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <main className="animate-page-in mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <Breadcrumbs items={[{ label: 'Search' }]} />
 
-      <h1 className="text-2xl font-semibold text-neutral-900">
+      <h1 className="font-serif text-2xl font-medium text-neutral-950 sm:text-3xl">
         Search Archive
       </h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Search by subject code (e.g. &ldquo;CS301&rdquo; matches
-        &ldquo;PCC-CS301&rdquo;), subject name, or paper title.
+        Search by subject code (e.g. &ldquo;CS301&rdquo;), initials (e.g.
+        &ldquo;COA&rdquo;, &ldquo;DSA&rdquo;), subject name, or paper title.
       </p>
 
       <form

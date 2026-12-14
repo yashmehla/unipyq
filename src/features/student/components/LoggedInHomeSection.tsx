@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Clock, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Pin, Sparkles } from 'lucide-react';
 
 interface HomeSubject {
   id: string;
@@ -31,6 +31,7 @@ interface RecentRead {
 export function LoggedInHomeSection() {
   const [data, setData] = useState<HomeData | null>(null);
   const [recentReads, setRecentReads] = useState<RecentRead[]>([]);
+  const [pinnedSubjectIds, setPinnedSubjectIds] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,6 +48,10 @@ export function LoggedInHomeSection() {
       const raw = window.localStorage.getItem('unipyq_recent_reads');
       if (raw) {
         setRecentReads((JSON.parse(raw) as RecentRead[]).slice(0, 3));
+      }
+      const pinnedRaw = window.localStorage.getItem('unipyq_pinned_subjects');
+      if (pinnedRaw) {
+        setPinnedSubjectIds(JSON.parse(pinnedRaw) as string[]);
       }
     } catch {
       // Ignore storage errors
@@ -103,26 +108,44 @@ export function LoggedInHomeSection() {
           </p>
         ) : data.subjects && data.subjects.length > 0 ? (
           <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-            {data.subjects.map((sub) => (
-              <Link
-                key={sub.id}
-                href={sub.href}
-                className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50/70 p-3 transition hover:border-emerald-500 hover:bg-white active:scale-[0.98]"
-              >
-                <div>
-                  <span className="inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
-                    {sub.subject_code}
-                  </span>
-                  <p className="mt-1.5 line-clamp-2 text-xs font-medium leading-snug text-neutral-900 sm:text-sm">
-                    {sub.subject_name}
-                  </p>
-                </div>
-                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-                  <BookOpen className="h-3 w-3" />
-                  Open
-                </span>
-              </Link>
-            ))}
+            {[...data.subjects]
+              .sort((a, b) => {
+                const aPinned = pinnedSubjectIds.includes(a.id) ? 0 : 1;
+                const bPinned = pinnedSubjectIds.includes(b.id) ? 0 : 1;
+                return aPinned - bPinned;
+              })
+              .map((sub) => {
+                const isPinned = pinnedSubjectIds.includes(sub.id);
+                return (
+                  <Link
+                    key={sub.id}
+                    href={sub.href}
+                    className={`group flex flex-col justify-between rounded-xl border p-3 transition hover:border-emerald-500 hover:bg-white active:scale-[0.98] ${
+                      isPinned
+                        ? 'border-amber-200 bg-amber-50/40'
+                        : 'border-neutral-200 bg-neutral-50/70'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                          {sub.subject_code}
+                        </span>
+                        {isPinned && (
+                          <Pin className="h-3 w-3 shrink-0 fill-amber-500 text-amber-600" />
+                        )}
+                      </div>
+                      <p className="mt-1.5 line-clamp-2 text-xs font-medium leading-snug text-neutral-900 sm:text-sm">
+                        {sub.subject_name}
+                      </p>
+                    </div>
+                    <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                      <BookOpen className="h-3 w-3" />
+                      Open
+                    </span>
+                  </Link>
+                );
+              })}
           </div>
         ) : null}
 

@@ -8,6 +8,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  Pin,
   RotateCcw,
   Sun,
   ZoomIn,
@@ -104,6 +105,18 @@ export function PdfViewer({
   const [loading, setLoading] = useState<boolean>(true);
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [jumpInput, setJumpInput] = useState<string>('1');
+  const [pinnedPages, setPinnedPages] = useState<number[]>(() => {
+    if (!resourceId || typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('unipyq_pinned_pages');
+      if (!raw) return [];
+      const map = JSON.parse(raw) as Record<string, number[]>;
+      return Array.isArray(map[resourceId]) ? map[resourceId] : [];
+    } catch {
+      return [];
+    }
+  });
   const [pinchScale, setPinchScale] = useState<number>(1);
   const [pinchOrigin, setPinchOrigin] = useState<{ x: number; y: number }>({
     x: 0,
@@ -508,6 +521,38 @@ export function PdfViewer({
     );
   }, [zoom]);
 
+  useEffect(() => {
+    setJumpInput(String(pageNumber));
+  }, [pageNumber]);
+
+  function togglePinPage(p: number) {
+    if (!resourceId) return;
+    setPinnedPages((prev) => {
+      const next = prev.includes(p)
+        ? prev.filter((item) => item !== p)
+        : [...prev, p].sort((a, b) => a - b);
+      try {
+        const raw = window.localStorage.getItem('unipyq_pinned_pages');
+        const map = raw ? (JSON.parse(raw) as Record<string, number[]>) : {};
+        map[resourceId] = next;
+        window.localStorage.setItem('unipyq_pinned_pages', JSON.stringify(map));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function handleJumpSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const n = Number(jumpInput);
+    if (Number.isInteger(n) && n >= 1 && n <= numPages) {
+      jumpToPage(n);
+    } else {
+      setJumpInput(String(pageNumber));
+    }
+  }
+
   function handleZoomChange(nextZoom: number) {
     const container = containerRef.current;
     if (container) {
@@ -661,9 +706,36 @@ export function PdfViewer({
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="min-w-[80px] text-center font-medium text-neutral-700">
-            {numPages > 0 ? `Page ${pageNumber} / ${numPages}` : 'Loading...'}
-          </span>
+          {numPages > 0 ? (
+            <form
+              onSubmit={handleJumpSubmit}
+              className="flex items-center gap-1 font-medium text-neutral-700"
+            >
+              <span className="hidden sm:inline">Page</span>
+              <input
+                type="number"
+                min={1}
+                max={numPages}
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value)}
+                onBlur={() => {
+                  const n = Number(jumpInput);
+                  if (Number.isInteger(n) && n >= 1 && n <= numPages && n !== pageNumber) {
+                    jumpToPage(n);
+                  } else {
+                    setJumpInput(String(pageNumber));
+                  }
+                }}
+                aria-label="Jump to page number"
+                className="h-7 w-12 rounded border border-neutral-200 bg-neutral-50 px-1.5 text-center text-xs font-semibold text-neutral-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              />
+              <span className="text-neutral-500">/ {numPages}</span>
+            </form>
+          ) : (
+            <span className="min-w-[80px] text-center font-medium text-neutral-700">
+              Loading...
+            </span>
+          )}
           <button
             type="button"
             disabled={pageNumber >= numPages}
@@ -673,6 +745,21 @@ export function PdfViewer({
           >
             <ChevronRight className="h-4 w-4" />
           </button>
+          {resourceId && numPages > 0 && (
+            <button
+              type="button"
+              onClick={() => togglePinPage(pageNumber)}
+              aria-label={pinnedPages.includes(pageNumber) ? 'Unpin page' : 'Pin page'}
+              title={pinnedPages.includes(pageNumber) ? 'Unpin this page' : 'Pin this page'}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${
+                pinnedPages.includes(pageNumber)
+                  ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                  : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50'
+              }`}
+            >
+              <Pin className={`h-3.5 w-3.5 ${pinnedPages.includes(pageNumber) ? 'fill-emerald-600' : ''}`} />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -738,6 +825,26 @@ export function PdfViewer({
           </button>
         </div>
       </div>
+
+      {pinnedPages.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px]">
+          <span className="font-medium text-neutral-500">Pinned pages:</span>
+          {pinnedPages.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => jumpToPage(p)}
+              className={`rounded-md px-2 py-0.5 font-medium transition ${
+                pageNumber === p
+                  ? 'bg-emerald-700 text-white'
+                  : 'border border-neutral-200 bg-white text-neutral-700 hover:border-emerald-500'
+              }`}
+            >
+              p.{p}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Continuous scrollable multi-page canvas viewport */}
       <div

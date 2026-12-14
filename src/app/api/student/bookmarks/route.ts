@@ -28,15 +28,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid resource_id' }, { status: 400 });
   }
 
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from('bookmarks')
     .select('id')
     .eq('user_id', user.id)
     .eq('resource_id', parsed.data.resource_id)
     .maybeSingle();
 
+  if (lookupError) {
+    return NextResponse.json(
+      { error: 'Could not check bookmark state' },
+      { status: 500 }
+    );
+  }
+
   if (existing) {
-    await supabase.from('bookmarks').delete().eq('id', existing.id);
+    const { error: deleteError } = await supabase
+      .from('bookmarks')
+      .delete()
+      .eq('user_id', user.id)
+      .eq('resource_id', parsed.data.resource_id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: 'Could not remove bookmark' },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json({ bookmarked: false });
   }
 

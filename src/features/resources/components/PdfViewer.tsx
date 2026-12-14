@@ -62,7 +62,7 @@ export function PdfViewer({
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<{ width: number; height: number }>({
+  const [basePage, setBasePage] = useState<{ width: number; height: number }>({
     width: 680,
     height: 920,
   });
@@ -148,8 +148,6 @@ export function PdfViewer({
 
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
 
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
@@ -207,11 +205,9 @@ export function PdfViewer({
           ? Math.max(containerRef.current.clientWidth - 32, 280)
           : 680;
         baseWidthRef.current = containerWidth;
-        const fit = containerWidth / baseVp.width;
-
-        setPageSize({
-          width: Math.floor(baseVp.width * fit),
-          height: Math.floor(baseVp.height * fit),
+        setBasePage({
+          width: baseVp.width,
+          height: baseVp.height,
         });
         setNumPages(doc.numPages);
 
@@ -256,38 +252,21 @@ export function PdfViewer({
     };
   }, [fileUrl, resourceId]);
 
-  // Update placeholder dimensions when zoom/fullscreen changes and re-render visible pages
+  // Re-render visible pages when zoom/fullscreen changes
   useEffect(() => {
     const doc = pdfDocRef.current;
     const container = containerRef.current;
     if (!doc || !container || loading || fallbackMode || numPages === 0) return;
 
-    let cancelled = false;
     const containerWidth = Math.max(container.clientWidth - 32, 280);
     if (isFullscreen || baseWidthRef.current === 680) {
       baseWidthRef.current = containerWidth;
     }
-    doc.getPage(1).then((firstPage) => {
-      if (cancelled) return;
-      const baseVp = firstPage.getViewport({ scale: 1 });
-      const availableWidth = baseWidthRef.current;
-      const fitScale = availableWidth / baseVp.width;
-      const finalScale = Math.max(0.4, Math.min(fitScale * zoom, 4));
-      const vp = firstPage.getViewport({ scale: finalScale });
-      setPageSize({
-        width: Math.floor(vp.width),
-        height: Math.floor(vp.height),
-      });
-    });
 
     renderedKeyRef.current.clear();
     visiblePagesRef.current.forEach((p) => {
       void renderPageNumber(p, zoom);
     });
-
-    return () => {
-      cancelled = true;
-    };
   }, [zoom, isFullscreen, loading, fallbackMode, numPages, renderPageNumber]);
 
   // Observe pages as user scrolls so nearby pages render lazily in sequence
@@ -578,6 +557,13 @@ export function PdfViewer({
     }
   }
 
+  const fitScale = baseWidthRef.current / Math.max(basePage.width, 1);
+  const currentScale = Math.max(0.4, Math.min(fitScale * zoom, 4));
+  const pageSize = {
+    width: Math.floor(basePage.width * currentScale),
+    height: Math.floor(basePage.height * currentScale),
+  };
+
   if (fallbackMode) {
     return (
       <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
@@ -728,17 +714,17 @@ export function PdfViewer({
                   else pageWrapperRefs.current.delete(p);
                 }}
                 style={{
-                  minWidth: `${pageSize.width}px`,
-                  minHeight: `${pageSize.height}px`,
+                  width: `${pageSize.width}px`,
+                  height: `${pageSize.height}px`,
                 }}
-                className="mx-auto flex flex-col items-center justify-center rounded bg-white shadow-sm"
+                className="mx-auto overflow-hidden rounded bg-white shadow-sm"
               >
                 <canvas
                   ref={(el) => {
                     if (el) canvasRefs.current.set(p, el);
                     else canvasRefs.current.delete(p);
                   }}
-                  className={`block rounded ${
+                  className={`block h-full w-full rounded ${
                     nightMode ? 'brightness-90 contrast-110 invert hue-rotate-180' : ''
                   }`}
                 />

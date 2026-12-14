@@ -180,22 +180,22 @@ export default async function StudentDashboardPage() {
                   : 'Student Dashboard'}
             </h1>
             {isAdmin && (
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
+              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-800">
                 Superadmin
               </span>
             )}
             {hasAdminConsole && !isAdmin && (
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
+              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-800">
                 Institute Admin
               </span>
             )}
             {isMod && !isAdmin && (
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-emerald-800">
+              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-800">
                 Moderator
               </span>
             )}
             {isCr && (
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-amber-800">
+              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-amber-800">
                 CR
               </span>
             )}

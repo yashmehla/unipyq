@@ -505,7 +505,7 @@ export function StudentDashboardTabs({
                           {r.subject_code}
                         </span>
                         {isNewThisWeek && (
-                          <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-green-800">
+                          <span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-green-800">
                             New
                           </span>
                         )}
@@ -628,7 +628,7 @@ export function StudentDashboardTabs({
                     <p className="mt-1 text-neutral-800">{req.note}</p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${
                       req.fulfilled
                         ? 'bg-green-100 text-green-800'
                         : 'bg-amber-100 text-amber-800'

@@ -2395,7 +2395,7 @@ export function AdminConsole({
             Save
           </button>
           {settingMsg && (
-            <span className="text-xs text-emerald-700">{settingMsg}</span>
+            <span className="text-xs font-medium text-green-700">{settingMsg}</span>
           )}
         </form>
       </section>

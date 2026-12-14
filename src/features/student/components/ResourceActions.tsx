@@ -90,7 +90,7 @@ export function ResourceActions({
         onClick={toggleSolved}
         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
           solved
-            ? 'border-emerald-600 bg-emerald-600 text-white'
+            ? 'border-green-600 bg-green-600 text-white'
             : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
         }`}
       >

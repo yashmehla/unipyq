@@ -402,8 +402,21 @@ export function PdfViewer({
   function handleContainerScroll() {
     const container = containerRef.current;
     if (!container || numPages <= 0) return;
+
+    if (container.scrollTop <= 8) {
+      setPageNumber((prev) => (prev === 1 ? prev : 1));
+      return;
+    }
+    if (
+      container.scrollTop + container.clientHeight >=
+      container.scrollHeight - 24
+    ) {
+      setPageNumber((prev) => (prev === numPages ? prev : numPages));
+      return;
+    }
+
     const rect = container.getBoundingClientRect();
-    const probeY = rect.top + rect.height * 0.35;
+    const probeY = rect.top + rect.height * 0.5;
 
     let activePage = 1;
     let minDist = Infinity;

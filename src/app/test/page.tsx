@@ -72,14 +72,14 @@ export default async function HomePage() {
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/test/browse"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 shadow-2xs transition hover:-translate-y-0.5 hover:border-neutral-400 hover:shadow-sm"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-neutral-800"
               >
                 Browse Catalogue
-                <ArrowRight className="h-4 w-4 text-emerald-600" />
+                <ArrowRight className="h-4 w-4 text-emerald-300" />
               </Link>
               <Link
                 href="/test/login"
-                className="text-sm font-medium text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
+                className="inline-flex items-center rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-800 shadow-2xs transition hover:border-neutral-400 hover:bg-neutral-50"
               >
                 Student / CR Sign in
               </Link>

@@ -58,7 +58,9 @@ export function PdfViewer({
   const pageRatiosRef = useRef<Map<number, number>>(new Map());
   const baseWidthRef = useRef<number>(680);
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
+  const initialPageRef = useRef<number>(1);
   const initialPageRestoredRef = useRef<boolean>(false);
+  const zoomRef = useRef<number>(1);
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -231,6 +233,7 @@ export function PdfViewer({
             // Ignore storage errors
           }
         }
+        initialPageRef.current = initialPage;
         setPageNumber(initialPage);
         setLoading(false);
       } catch {
@@ -252,6 +255,8 @@ export function PdfViewer({
     };
   }, [fileUrl, resourceId]);
 
+  zoomRef.current = zoom;
+
   // Re-render visible pages when zoom/fullscreen changes
   useEffect(() => {
     const doc = pdfDocRef.current;
@@ -269,6 +274,23 @@ export function PdfViewer({
     });
   }, [zoom, isFullscreen, loading, fallbackMode, numPages, renderPageNumber]);
 
+  // Restore last-read scroll position once after PDF loads
+  useEffect(() => {
+    if (loading || fallbackMode || numPages === 0 || initialPageRestoredRef.current) {
+      return;
+    }
+    initialPageRestoredRef.current = true;
+    const targetPage = initialPageRef.current;
+    if (targetPage > 1) {
+      const target = pageWrapperRefs.current.get(targetPage);
+      if (target) {
+        requestAnimationFrame(() => {
+          target.scrollIntoView({ block: 'start' });
+        });
+      }
+    }
+  }, [loading, fallbackMode, numPages]);
+
   // Observe pages as user scrolls so nearby pages render lazily in sequence
   useEffect(() => {
     const container = containerRef.current;
@@ -284,10 +306,10 @@ export function PdfViewer({
           if (entry.isIntersecting) {
             visiblePagesRef.current.add(p);
             pageRatiosRef.current.set(p, entry.intersectionRatio);
-            void renderPageNumber(p, zoom);
+            void renderPageNumber(p, zoomRef.current);
             if (p + 1 <= numPages) {
               visiblePagesRef.current.add(p + 1);
-              void renderPageNumber(p + 1, zoom);
+              void renderPageNumber(p + 1, zoomRef.current);
             }
           } else {
             visiblePagesRef.current.delete(p);
@@ -320,21 +342,8 @@ export function PdfViewer({
       if (el) observer.observe(el);
     }
 
-    // Restore last read page once after mount
-    if (!initialPageRestoredRef.current && pageNumber > 1) {
-      initialPageRestoredRef.current = true;
-      const target = pageWrapperRefs.current.get(pageNumber);
-      if (target) {
-        requestAnimationFrame(() => {
-          target.scrollIntoView({ block: 'start' });
-        });
-      }
-    } else {
-      initialPageRestoredRef.current = true;
-    }
-
     return () => observer.disconnect();
-  }, [loading, fallbackMode, numPages, zoom, renderPageNumber]);
+  }, [loading, fallbackMode, numPages, renderPageNumber]);
 
   // Persist last read page & reader preferences
   useEffect(() => {

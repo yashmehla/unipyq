@@ -8,14 +8,13 @@ import {
   ShieldCheck,
   Youtube,
 } from 'lucide-react';
-import { getAuthSession } from '@/features/auth/server';
 import { getUniversities } from '@/features/catalogue/queries';
+import { LoggedInHomeSection } from '@/features/student/components/LoggedInHomeSection';
+
+export const revalidate = 120;
 
 export default async function HomePage() {
-  const [universities, { user, profile }] = await Promise.all([
-    getUniversities(),
-    getAuthSession(),
-  ]);
+  const universities = await getUniversities();
 
   return (
     <main className="bg-neutral-50/50">
@@ -78,21 +77,12 @@ export default async function HomePage() {
                 Browse Catalogue
                 <ArrowRight className="h-4 w-4 text-emerald-600" />
               </Link>
-              {user && (
-                <Link
-                  href="/test/dashboard"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 transition hover:bg-emerald-100"
-                >
-                  {profile?.current_semester
-                    ? `My Sem ${profile.current_semester} Feed`
-                    : 'My Dashboard'}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              )}
             </div>
           </section>
         </div>
       </div>
+
+      <LoggedInHomeSection />
 
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         {universities.length > 0 && (

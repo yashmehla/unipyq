@@ -7,7 +7,9 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Moon,
   RotateCcw,
+  Sun,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -15,6 +17,8 @@ import {
 interface PdfViewerProps {
   fileUrl: string;
   title: string;
+  resourceId?: string;
+  subjectCode?: string;
 }
 
 interface PdfPageProxy {
@@ -37,14 +41,52 @@ const PDFJS_CDN =
 const PDFJS_WORKER_CDN =
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
 
-export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
+export function PdfViewer({
+  fileUrl,
+  title,
+  resourceId,
+  subjectCode,
+}: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
-  const [zoom, setZoom] = useState<number>(1);
+  const [zoom, setZoom] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('unipyq_reader_prefs');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { defaultZoom?: number };
+          if (
+            typeof parsed.defaultZoom === 'number' &&
+            parsed.defaultZoom >= 0.5 &&
+            parsed.defaultZoom <= 3
+          ) {
+            return parsed.defaultZoom;
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return 1;
+  });
+  const [nightMode, setNightMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('unipyq_reader_prefs');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { nightMode?: boolean };
+          return Boolean(parsed.nightMode);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return false;
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [rendering, setRendering] = useState<boolean>(false);
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
@@ -102,7 +144,31 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
 
         pdfDocRef.current = doc;
         setNumPages(doc.numPages);
-        setPageNumber(1);
+
+        let initialPage = 1;
+        if (resourceId && typeof window !== 'undefined') {
+          try {
+            const raw = window.localStorage.getItem('unipyq_recent_reads');
+            if (raw) {
+              const list = JSON.parse(raw) as {
+                id: string;
+                page: number;
+              }[];
+              const match = list.find((item) => item.id === resourceId);
+              if (
+                match &&
+                Number.isInteger(match.page) &&
+                match.page >= 1 &&
+                match.page <= doc.numPages
+              ) {
+                initialPage = match.page;
+              }
+            }
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        setPageNumber(initialPage);
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -119,7 +185,51 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
       pdfDocRef.current?.destroy?.().catch(() => {});
       pdfDocRef.current = null;
     };
-  }, [fileUrl]);
+  }, [fileUrl, resourceId]);
+
+  // Persist last read page & reader preferences
+  useEffect(() => {
+    if (!resourceId || numPages <= 0 || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem('unipyq_recent_reads');
+      const existing = raw
+        ? (JSON.parse(raw) as {
+            id: string;
+            title: string;
+            subjectCode?: string;
+            page: number;
+            numPages: number;
+            updatedAt: number;
+          }[])
+        : [];
+      const next = [
+        {
+          id: resourceId,
+          title,
+          subjectCode,
+          page: pageNumber,
+          numPages,
+          updatedAt: Date.now(),
+        },
+        ...existing.filter((item) => item.id !== resourceId),
+      ].slice(0, 8);
+      window.localStorage.setItem('unipyq_recent_reads', JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [resourceId, title, subjectCode, pageNumber, numPages]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        'unipyq_reader_prefs',
+        JSON.stringify({ defaultZoom: zoom, nightMode })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [zoom, nightMode]);
 
   // Render active page at current zoom & devicePixelRatio
   useEffect(() => {
@@ -426,6 +536,19 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
           </button>
           <button
             type="button"
+            onClick={() => setNightMode((n) => !n)}
+            aria-label={nightMode ? 'Switch to light reader' : 'Switch to night reader'}
+            title={nightMode ? 'Light reader' : 'Night reader'}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${
+              nightMode
+                ? 'border-neutral-700 bg-neutral-900 text-amber-300'
+                : 'border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+            }`}
+          >
+            {nightMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
             onClick={() => setIsFullscreen((f) => !f)}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50"
@@ -452,8 +575,8 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
         onTouchCancel={handleTouchEnd}
         style={{ touchAction: 'pan-x pan-y' }}
         className={`relative min-h-0 flex-1 overflow-auto p-4 ${
-          zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
-        }`}
+          nightMode ? 'bg-neutral-900' : ''
+        } ${zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
         {loading ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-neutral-600">
@@ -474,7 +597,9 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
           >
             <canvas
               ref={canvasRef}
-              className="mx-auto block rounded bg-white shadow-sm"
+              className={`mx-auto block rounded bg-white shadow-sm ${
+                nightMode ? 'brightness-90 contrast-110 invert hue-rotate-180' : ''
+              }`}
             />
             {rendering && (
               <p className="mt-2 text-center text-xs text-neutral-500">

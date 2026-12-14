@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -8,6 +8,7 @@ import {
   Bookmark,
   BookOpen,
   CheckCircle2,
+  Clock,
   FileText,
   Search,
   Trash2,
@@ -46,6 +47,47 @@ export function StudentDashboardTabs({
   );
   const [bookmarks, setBookmarks] = useState<Resource[]>(initialBookmarks);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [recentReads, setRecentReads] = useState<
+    { id: string; title: string; subjectCode?: string; page: number; numPages: number }[]
+  >([]);
+  const [bookmarkNotes, setBookmarkNotes] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    try {
+      const readsRaw = window.localStorage.getItem('unipyq_recent_reads');
+      if (readsRaw) {
+        setRecentReads(
+          (
+            JSON.parse(readsRaw) as {
+              id: string;
+              title: string;
+              subjectCode?: string;
+              page: number;
+              numPages: number;
+            }[]
+          ).slice(0, 4)
+        );
+      }
+      const notesRaw = window.localStorage.getItem('unipyq_bookmark_notes');
+      if (notesRaw) {
+        setBookmarkNotes(JSON.parse(notesRaw) as Record<string, string>);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  function updateBookmarkNote(resourceId: string, note: string) {
+    setBookmarkNotes((prev) => {
+      const next = { ...prev, [resourceId]: note };
+      try {
+        window.localStorage.setItem('unipyq_bookmark_notes', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
 
   const totalStudyItems = subjects.reduce((sum, s) => sum + s.totalStudyItems, 0);
   const totalSolvedItems = subjects.reduce((sum, s) => sum + s.solvedStudyItems, 0);
@@ -123,6 +165,37 @@ export function StudentDashboardTabs({
           Search Papers &amp; Notes
         </Link>
       </div>
+
+      {/* Continue Reading strip */}
+      {recentReads.length > 0 && (
+        <div className="rounded-xl border border-neutral-200 bg-white p-3.5">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-600">
+            <Clock className="h-3.5 w-3.5 text-emerald-600" />
+            Continue reading
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {recentReads.map((item) => (
+              <Link
+                key={item.id}
+                href={`/test/resources/${item.id}`}
+                className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs hover:border-emerald-500"
+              >
+                {item.subjectCode && (
+                  <span className="font-mono font-semibold text-emerald-800">
+                    {item.subjectCode}
+                  </span>
+                )}
+                <span className="max-w-[160px] truncate text-neutral-800">
+                  {item.title}
+                </span>
+                <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
+                  p.{item.page}/{item.numPages}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Scrollable mobile tabs */}
       <nav
@@ -249,27 +322,36 @@ export function StudentDashboardTabs({
               {bookmarks.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 text-sm"
+                  className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3.5 text-sm"
                 >
-                  <Link
-                    href={`/test/resources/${r.id}`}
-                    className="min-w-0 flex-1 hover:text-emerald-700"
-                  >
-                    <span className="font-mono text-xs text-emerald-800">
-                      {r.subject_code}
-                    </span>
-                    <p className="truncate font-medium text-neutral-900">{r.title}</p>
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={removingId === r.id}
-                    onClick={() => handleUnbookmark(r.id)}
-                    aria-label={`Remove bookmark for ${r.title}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Remove</span>
-                  </button>
+                  <div className="flex items-center justify-between gap-3">
+                    <Link
+                      href={`/test/resources/${r.id}`}
+                      className="min-w-0 flex-1 hover:text-emerald-700"
+                    >
+                      <span className="font-mono text-xs text-emerald-800">
+                        {r.subject_code}
+                      </span>
+                      <p className="truncate font-medium text-neutral-900">{r.title}</p>
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={removingId === r.id}
+                      onClick={() => handleUnbookmark(r.id)}
+                      aria-label={`Remove bookmark for ${r.title}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Remove</span>
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={bookmarkNotes[r.id] ?? ''}
+                    onChange={(e) => updateBookmarkNote(r.id, e.target.value)}
+                    placeholder="Add private study note (e.g. Unit 3 important)..."
+                    className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  />
                 </div>
               ))}
             </div>

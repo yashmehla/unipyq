@@ -229,7 +229,12 @@ export default async function ResourceDetailPage({ params }: Props) {
             </div>
           </div>
         ) : fileReadUrl ? (
-          <PdfViewer fileUrl={fileReadUrl} title={resource.title} />
+          <PdfViewer
+            fileUrl={fileReadUrl}
+            title={resource.title}
+            resourceId={resource.id}
+            subjectCode={resource.subject_code}
+          />
         ) : drivePreviewUrl ? (
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
             <iframe

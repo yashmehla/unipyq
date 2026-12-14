@@ -145,7 +145,7 @@ export function AdminConsole({
   >('cr');
   const [roleInstituteId, setRoleInstituteId] = useState(institutes[0]?.id ?? '');
   const [roleProgrammeId, setRoleProgrammeId] = useState(programmes[0]?.id ?? '');
-  const [semesterNumber, setSemesterNumber] = useState('3');
+  const [semesterNumber, setSemesterNumber] = useState('');
   const [roleMsg, setRoleMsg] = useState<string | null>(null);
 
   // Catalogue creation state
@@ -160,7 +160,7 @@ export function AdminConsole({
   const [catName, setCatName] = useState('');
   const [catShort, setCatShort] = useState('');
   const [catSlug, setCatSlug] = useState('');
-  const [catSemNum, setCatSemNum] = useState('3');
+  const [catSemNum, setCatSemNum] = useState('');
   const [catMsg, setCatMsg] = useState<string | null>(null);
   const [catIsError, setCatIsError] = useState(false);
   const [creatingCatalogue, setCreatingCatalogue] = useState(false);
@@ -2274,11 +2274,12 @@ export function AdminConsole({
                   <input
                     type="number"
                     aria-label="Semester scope"
+                    required
                     min={1}
                     max={16}
                     value={semesterNumber}
                     onChange={(e) => setSemesterNumber(e.target.value)}
-                    placeholder="Semester #"
+                    placeholder="Select semester (1-16)"
                     className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
                   />
                 </>

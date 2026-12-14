@@ -132,6 +132,9 @@ html.dark .bg-neutral-50\/70 {
 html.dark .bg-neutral-100 {
   background-color: #1d2433 !important;
 }
+html.dark .bg-neutral-200 {
+  background-color: #262f42 !important;
+}
 html.dark .hover\:bg-neutral-50:hover,
 html.dark .hover\:bg-neutral-100:hover {
   background-color: #202838 !important;

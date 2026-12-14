@@ -181,7 +181,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         )}
 
         {infoMessage && (
-          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
             {infoMessage}
           </p>
         )}

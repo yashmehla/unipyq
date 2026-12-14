@@ -2,7 +2,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { BookOpen, Search } from 'lucide-react';
 import { HeaderAuthNav } from './HeaderAuthNav';
-import { ThemeToggle } from '@/components/theme/ThemeToggle';
 
 export function SiteHeader() {
   return (
@@ -50,8 +49,6 @@ export function SiteHeader() {
             <Search className="h-4 w-4 text-emerald-600" />
             <span className="hidden sm:inline">Search</span>
           </Link>
-
-          <ThemeToggle />
 
           <HeaderAuthNav />
         </nav>

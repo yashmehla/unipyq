@@ -56,6 +56,7 @@ export function PdfViewer({
   const renderedKeyRef = useRef<Map<number, string>>(new Map());
   const visiblePagesRef = useRef<Set<number>>(new Set([1]));
   const pageRatiosRef = useRef<Map<number, number>>(new Map());
+  const baseWidthRef = useRef<number>(680);
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
   const initialPageRestoredRef = useRef<boolean>(false);
 
@@ -131,7 +132,7 @@ export function PdfViewer({
       const container = containerRef.current;
       if (!doc || !canvas || !container) return;
 
-      const availableWidth = Math.max(container.clientWidth - 32, 280);
+      const availableWidth = baseWidthRef.current;
       const renderKey = `${availableWidth}:${activeZoom}`;
       if (renderedKeyRef.current.get(pageNum) === renderKey) return;
 
@@ -205,6 +206,7 @@ export function PdfViewer({
         const containerWidth = containerRef.current
           ? Math.max(containerRef.current.clientWidth - 32, 280)
           : 680;
+        baseWidthRef.current = containerWidth;
         const fit = containerWidth / baseVp.width;
 
         setPageSize({
@@ -261,10 +263,14 @@ export function PdfViewer({
     if (!doc || !container || loading || fallbackMode || numPages === 0) return;
 
     let cancelled = false;
+    const containerWidth = Math.max(container.clientWidth - 32, 280);
+    if (isFullscreen || baseWidthRef.current === 680) {
+      baseWidthRef.current = containerWidth;
+    }
     doc.getPage(1).then((firstPage) => {
       if (cancelled) return;
       const baseVp = firstPage.getViewport({ scale: 1 });
-      const availableWidth = Math.max(container.clientWidth - 32, 280);
+      const availableWidth = baseWidthRef.current;
       const fitScale = availableWidth / baseVp.width;
       const finalScale = Math.max(0.4, Math.min(fitScale * zoom, 4));
       const vp = firstPage.getViewport({ scale: finalScale });
@@ -349,7 +355,7 @@ export function PdfViewer({
     }
 
     return () => observer.disconnect();
-  }, [loading, fallbackMode, numPages, zoom, renderPageNumber, pageNumber]);
+  }, [loading, fallbackMode, numPages, zoom, renderPageNumber]);
 
   // Persist last read page & reader preferences
   useEffect(() => {

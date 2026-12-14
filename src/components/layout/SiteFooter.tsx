@@ -7,7 +7,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-neutral-200 bg-neutral-50">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs leading-relaxed text-amber-900 sm:px-4">
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs leading-relaxed text-amber-900 sm:px-4 dark:border-amber-900/50 dark:bg-amber-950/35 dark:text-amber-200">
           <strong>Disclaimer:</strong> UniPYQ is an independent, student-run
           academic resource platform and is <strong>not affiliated with</strong>
           , endorsed by, or officially connected to any university or institute.
@@ -39,7 +39,7 @@ export function SiteFooter() {
               <img
                 src="https://thecodelabs.org/assets/logo-barcode.png"
                 alt="CodeLABS"
-                className="h-3.5 w-auto object-contain opacity-90"
+                className="h-3.5 w-auto object-contain opacity-90 dark:invert"
               />
             </a>
           </div>

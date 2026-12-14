@@ -18,7 +18,15 @@ export function SiteHeader() {
             width={220}
             height={220}
             priority
-            className="h-36 w-auto max-w-none object-contain object-left sm:h-40"
+            className="h-36 w-auto max-w-none object-contain object-left sm:h-40 dark:hidden"
+          />
+          <Image
+            src="/logo-dark.png"
+            alt="UniPYQ - A CodeLABS Project"
+            width={220}
+            height={220}
+            priority
+            className="hidden h-36 w-auto max-w-none object-contain object-left sm:h-40 dark:block"
           />
         </Link>
 

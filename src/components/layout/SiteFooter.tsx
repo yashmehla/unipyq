@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getPublicEnv } from '@/lib/env';
+import { ThemeToggle } from '@/components/theme/ThemeToggle';
 
 export function SiteFooter() {
   const { NEXT_PUBLIC_TAKEDOWN_EMAIL } = getPublicEnv();
@@ -7,7 +8,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-neutral-200 bg-neutral-50">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs leading-relaxed text-amber-900 sm:px-4">
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs leading-relaxed text-amber-900 sm:px-4 dark:border-amber-900/50 dark:bg-amber-950/35 dark:text-amber-200">
           <strong>Disclaimer:</strong> UniPYQ is an independent, student-run
           academic resource platform and is <strong>not affiliated with</strong>
           , endorsed by, or officially connected to any university or institute.
@@ -44,25 +45,30 @@ export function SiteFooter() {
             </a>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4">
-            <Link href="/test/legal/privacy" className="hover:text-neutral-900">
-              Privacy Policy
-            </Link>
-            <Link
-              href="/test/legal/terms"
-              className="text-right hover:text-neutral-900 sm:text-left"
-            >
-              Terms of Use
-            </Link>
-            <Link href="/test/legal/takedown" className="hover:text-neutral-900">
-              Copyright &amp; Takedown
-            </Link>
-            <Link
-              href="/test/legal/disclaimer"
-              className="text-right hover:text-neutral-900 sm:text-left"
-            >
-              Disclaimer
-            </Link>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4">
+              <Link href="/test/legal/privacy" className="hover:text-neutral-900">
+                Privacy Policy
+              </Link>
+              <Link
+                href="/test/legal/terms"
+                className="text-right hover:text-neutral-900 sm:text-left"
+              >
+                Terms of Use
+              </Link>
+              <Link href="/test/legal/takedown" className="hover:text-neutral-900">
+                Copyright &amp; Takedown
+              </Link>
+              <Link
+                href="/test/legal/disclaimer"
+                className="text-right hover:text-neutral-900 sm:text-left"
+              >
+                Disclaimer
+              </Link>
+            </div>
+            <div className="flex justify-start sm:justify-end">
+              <ThemeToggle />
+            </div>
           </div>
         </div>
       </div>

@@ -1,11 +1,15 @@
 import Image from 'next/image';
+import { ThemeToggle } from '@/components/theme/ThemeToggle';
 
 export default function ComingSoonPage() {
   return (
-    <main className="relative flex min-h-[100dvh] w-full items-center justify-center overflow-hidden bg-white px-6 py-8">
+    <main className="relative flex min-h-[100dvh] w-full items-center justify-center overflow-hidden bg-white px-6 py-8 dark:bg-[#0b0d12]">
+      <div className="fixed right-4 top-4 z-30">
+        <ThemeToggle />
+      </div>
       {/* Top-left corner arc */}
       <svg
-        className="pointer-events-none absolute left-0 top-0 z-0 h-40 w-40 sm:h-72 sm:w-72"
+        className="pointer-events-none absolute left-0 top-0 z-0 h-40 w-40 sm:h-72 sm:w-72 dark:opacity-35"
         viewBox="0 0 320 320"
         fill="none"
         aria-hidden="true"
@@ -29,7 +33,7 @@ export default function ComingSoonPage() {
 
       {/* Bottom-right corner arc */}
       <svg
-        className="pointer-events-none absolute bottom-0 right-0 z-0 h-40 w-40 sm:h-72 sm:w-72"
+        className="pointer-events-none absolute bottom-0 right-0 z-0 h-40 w-40 sm:h-72 sm:w-72 dark:opacity-35"
         viewBox="0 0 320 320"
         fill="none"
         aria-hidden="true"
@@ -61,7 +65,15 @@ export default function ComingSoonPage() {
           width={520}
           height={520}
           priority
-          className="-my-[14%] h-auto w-[min(520px,88vw)] select-none"
+          className="-my-[14%] h-auto w-[min(520px,88vw)] select-none dark:hidden"
+        />
+        <Image
+          src="/logo-dark.png"
+          alt="UNIPYQ - A CodeLABS Project"
+          width={520}
+          height={520}
+          priority
+          className="-my-[14%] hidden h-auto w-[min(520px,88vw)] select-none dark:block"
         />
 
         <div className="mt-3 flex flex-col items-center gap-3.5">
@@ -69,7 +81,7 @@ export default function ComingSoonPage() {
             className="h-0.5 w-10 rounded-full bg-[#BC363E]"
             aria-hidden="true"
           />
-          <h1 className="font-serif text-2xl italic tracking-wide text-neutral-800 sm:text-3xl">
+          <h1 className="font-serif text-2xl italic tracking-wide text-neutral-800 sm:text-3xl dark:text-neutral-200">
             Coming Soon
           </h1>
         </div>

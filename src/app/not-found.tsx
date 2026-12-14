@@ -12,7 +12,14 @@ export default function NotFound() {
             alt="UniPYQ"
             width={220}
             height={220}
-            className="h-40 w-auto max-w-none object-contain"
+            className="h-40 w-auto max-w-none object-contain dark:hidden"
+          />
+          <Image
+            src="/logo-dark.png"
+            alt="UniPYQ"
+            width={220}
+            height={220}
+            className="hidden h-40 w-auto max-w-none object-contain dark:block"
           />
         </div>
 

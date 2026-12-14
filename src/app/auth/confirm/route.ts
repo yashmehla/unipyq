@@ -20,15 +20,26 @@ export async function GET(request: Request) {
       ? nextParam
       : '/test';
 
+  let errorMessage = 'Confirmation link is invalid or expired. Please request a new one.';
+
   if (tokenHash && typeParam && ALLOWED_TYPES.has(typeParam)) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.verifyOtp({
+    let { error } = await supabase.auth.verifyOtp({
       type: typeParam,
       token_hash: tokenHash,
     });
 
+    // Some GoTrue configurations issue email-type OTP hashes for signup confirmations
+    if (error && typeParam === 'signup') {
+      const retry = await supabase.auth.verifyOtp({
+        type: 'email',
+        token_hash: tokenHash,
+      });
+      error = retry.error;
+    }
+
     if (!error) {
-      if (typeParam === 'signup') {
+      if (typeParam === 'signup' || typeParam === 'email') {
         const {
           data: { user },
         } = await supabase.auth.getUser();
@@ -45,7 +56,13 @@ export async function GET(request: Request) {
       }
       return NextResponse.redirect(`${origin}${safeNext}`);
     }
+
+    if (error?.message) {
+      errorMessage = error.message;
+    }
   }
 
-  return NextResponse.redirect(`${origin}/test/login?error=auth_confirm_failed`);
+  return NextResponse.redirect(
+    `${origin}/test/login?error=${encodeURIComponent(errorMessage)}`
+  );
 }

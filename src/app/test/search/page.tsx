@@ -50,8 +50,8 @@ export default async function SearchPage({ searchParams }: Props) {
         Search Archive
       </h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Search by subject code (e.g. &ldquo;CS301&rdquo; matches
-        &ldquo;PCC-CS301&rdquo;), subject name, or paper title.
+        Search by subject code (e.g. &ldquo;CS301&rdquo;), initials (e.g.
+        &ldquo;COA&rdquo;, &ldquo;DSA&rdquo;), subject name, or paper title.
       </p>
 
       <form

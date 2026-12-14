@@ -55,6 +55,7 @@ export function PdfViewer({
   >(new Map());
   const renderedKeyRef = useRef<Map<number, string>>(new Map());
   const visiblePagesRef = useRef<Set<number>>(new Set([1]));
+  const pageRatiosRef = useRef<Map<number, number>>(new Map());
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
   const initialPageRestoredRef = useRef<boolean>(false);
 
@@ -290,9 +291,6 @@ export function PdfViewer({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        let bestVisiblePage: number | null = null;
-        let bestRatio = 0;
-
         for (const entry of entries) {
           const pageAttr = entry.target.getAttribute('data-page');
           const p = pageAttr ? Number(pageAttr) : NaN;
@@ -300,19 +298,26 @@ export function PdfViewer({
 
           if (entry.isIntersecting) {
             visiblePagesRef.current.add(p);
+            pageRatiosRef.current.set(p, entry.intersectionRatio);
             void renderPageNumber(p, zoom);
             if (p + 1 <= numPages) {
               visiblePagesRef.current.add(p + 1);
               void renderPageNumber(p + 1, zoom);
             }
-            if (entry.intersectionRatio > bestRatio) {
-              bestRatio = entry.intersectionRatio;
-              bestVisiblePage = p;
-            }
           } else {
             visiblePagesRef.current.delete(p);
+            pageRatiosRef.current.delete(p);
           }
         }
+
+        let bestVisiblePage: number | null = null;
+        let bestRatio = 0;
+        pageRatiosRef.current.forEach((ratio, p) => {
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            bestVisiblePage = p;
+          }
+        });
 
         if (bestVisiblePage !== null) {
           setPageNumber(bestVisiblePage);

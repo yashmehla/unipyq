@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -126,6 +126,13 @@ export function PdfViewer({
     midY: number;
   }>({ active: false, startDist: 0, startZoom: 1, scale: 1, midX: 0, midY: 0 });
   const lastTapRef = useRef<number>(0);
+  const pendingAnchorRef = useRef<{
+    page: number;
+    relX: number;
+    relY: number;
+    viewportX: number;
+    viewportY: number;
+  } | null>(null);
 
   const renderPageNumber = useCallback(
     async (pageNum: number, activeZoom: number) => {
@@ -417,27 +424,78 @@ export function PdfViewer({
     }
   }
 
+  function captureAnchor(clientX: number, clientY: number) {
+    const container = containerRef.current;
+    if (!container) return null;
+    const containerRect = container.getBoundingClientRect();
+    const viewportX = clientX - containerRect.left;
+    const viewportY = clientY - containerRect.top;
+
+    let bestPage = 1;
+    let bestDist = Infinity;
+    for (let p = 1; p <= numPages; p++) {
+      const el = pageWrapperRefs.current.get(p);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (clientY >= r.top && clientY <= r.bottom) {
+        bestPage = p;
+        break;
+      }
+      const dist = Math.min(Math.abs(clientY - r.top), Math.abs(clientY - r.bottom));
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPage = p;
+      }
+    }
+
+    const pageEl = pageWrapperRefs.current.get(bestPage);
+    if (!pageEl) return null;
+    const pageRect = pageEl.getBoundingClientRect();
+    return {
+      page: bestPage,
+      relX: (clientX - pageRect.left) / Math.max(pageRect.width, 1),
+      relY: (clientY - pageRect.top) / Math.max(pageRect.height, 1),
+      viewportX,
+      viewportY,
+    };
+  }
+
+  useLayoutEffect(() => {
+    const anchor = pendingAnchorRef.current;
+    const container = containerRef.current;
+    if (!anchor || !container) return;
+    pendingAnchorRef.current = null;
+
+    const pageEl = pageWrapperRefs.current.get(anchor.page);
+    if (!pageEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const pageRect = pageEl.getBoundingClientRect();
+
+    const targetXInPage = anchor.relX * pageRect.width;
+    const targetYInPage = anchor.relY * pageRect.height;
+    const currentViewportX = pageRect.left - containerRect.left + targetXInPage;
+    const currentViewportY = pageRect.top - containerRect.top + targetYInPage;
+
+    container.scrollLeft = Math.max(
+      0,
+      container.scrollLeft + (currentViewportX - anchor.viewportX)
+    );
+    container.scrollTop = Math.max(
+      0,
+      container.scrollTop + (currentViewportY - anchor.viewportY)
+    );
+  }, [zoom]);
+
   function handleZoomChange(nextZoom: number) {
     const container = containerRef.current;
-    if (container && zoom > 0) {
-      const ratio = nextZoom / zoom;
-      const centerX = container.scrollLeft + container.clientWidth / 2;
-      const centerY = container.scrollTop + container.clientHeight / 2;
-      setZoom(nextZoom);
-      requestAnimationFrame(() => {
-        if (!containerRef.current) return;
-        containerRef.current.scrollLeft = Math.max(
-          0,
-          centerX * ratio - containerRef.current.clientWidth / 2
-        );
-        containerRef.current.scrollTop = Math.max(
-          0,
-          centerY * ratio - containerRef.current.clientHeight / 2
-        );
-      });
-    } else {
-      setZoom(nextZoom);
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      pendingAnchorRef.current = captureAnchor(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2
+      );
     }
+    setZoom(nextZoom);
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -490,8 +548,8 @@ export function PdfViewer({
         midY,
       };
       setPinchOrigin({
-        x: container.scrollLeft + midX,
-        y: container.scrollTop + midY,
+        x: Math.max(0, container.scrollLeft + midX - 16),
+        y: Math.max(0, container.scrollTop + midY - 16),
       });
       setPinchScale(1);
     } else if (e.touches.length === 1) {
@@ -499,22 +557,8 @@ export function PdfViewer({
       const touch = e.touches[0];
       if (now - lastTapRef.current < 280 && touch && containerRef.current) {
         const nextZoom = zoom > 1.2 ? 1 : 2;
-        const rect = containerRef.current.getBoundingClientRect();
-        const tapX = containerRef.current.scrollLeft + (touch.clientX - rect.left);
-        const tapY = containerRef.current.scrollTop + (touch.clientY - rect.top);
-        const ratio = nextZoom / zoom;
+        pendingAnchorRef.current = captureAnchor(touch.clientX, touch.clientY);
         setZoom(nextZoom);
-        requestAnimationFrame(() => {
-          if (!containerRef.current) return;
-          containerRef.current.scrollLeft = Math.max(
-            0,
-            tapX * ratio - (touch.clientX - rect.left)
-          );
-          containerRef.current.scrollTop = Math.max(
-            0,
-            tapY * ratio - (touch.clientY - rect.top)
-          );
-        });
         lastTapRef.current = 0;
       } else {
         lastTapRef.current = now;
@@ -551,19 +595,11 @@ export function PdfViewer({
     if (Math.abs(nextZoom - zoom) < 0.02) return;
 
     const container = containerRef.current;
-    if (container && zoom > 0) {
-      const ratio = nextZoom / zoom;
-      const contentX = container.scrollLeft + midX;
-      const contentY = container.scrollTop + midY;
-      setZoom(nextZoom);
-      requestAnimationFrame(() => {
-        if (!containerRef.current) return;
-        containerRef.current.scrollLeft = Math.max(0, contentX * ratio - midX);
-        containerRef.current.scrollTop = Math.max(0, contentY * ratio - midY);
-      });
-    } else {
-      setZoom(nextZoom);
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      pendingAnchorRef.current = captureAnchor(rect.left + midX, rect.top + midY);
     }
+    setZoom(nextZoom);
   }
 
   const fitScale = baseWidthRef.current / Math.max(basePage.width, 1);

@@ -77,12 +77,6 @@ export default async function HomePage() {
                 Browse Catalogue
                 <ArrowRight className="h-4 w-4 text-emerald-300" />
               </Link>
-              <Link
-                href="/test/login"
-                className="inline-flex items-center rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-sm font-medium text-neutral-800 shadow-2xs transition hover:border-neutral-400 hover:bg-neutral-50"
-              >
-                Student / CR Sign in
-              </Link>
             </div>
           </section>
         </div>

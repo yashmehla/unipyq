@@ -21,12 +21,27 @@ export function SiteFooter() {
           .
         </div>
 
-        <div className="mt-6 flex flex-col items-start justify-between gap-4 text-xs text-neutral-600 sm:flex-row sm:items-center">
-          <p>
-            UniPYQ &middot; Free student community archive (No login required to
-            browse).
-          </p>
-          <div className="flex flex-wrap gap-4">
+        <div className="mt-6 flex flex-col items-start justify-between gap-4 border-t border-neutral-200/80 pt-5 text-xs text-neutral-600 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="font-medium text-neutral-800">UniPYQ</span>
+            <span className="text-neutral-300">|</span>
+            <span>Free student community archive</span>
+            <span className="text-neutral-300">|</span>
+            <a
+              href="https://thecodelabs.org"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-neutral-600 transition hover:text-neutral-900"
+            >
+              <span>Built by</span>
+              <img
+                src="https://thecodelabs.org/assets/logo-barcode.png"
+                alt="CodeLABS"
+                className="h-3.5 w-auto object-contain opacity-90"
+              />
+            </a>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
             <Link href="/test/legal/privacy" className="hover:text-neutral-900">
               Privacy Policy
             </Link>

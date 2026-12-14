@@ -50,6 +50,10 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [pinchScale, setPinchScale] = useState<number>(1);
+  const [pinchOrigin, setPinchOrigin] = useState<{ x: number; y: number }>({
+    x: 0,
+    y: 0,
+  });
   const dragStateRef = useRef<{
     active: boolean;
     startX: number;
@@ -253,14 +257,20 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
       const container = containerRef.current;
       if (!t1 || !t2 || !container) return;
       const rect = container.getBoundingClientRect();
+      const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+      const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
       pinchStateRef.current = {
         active: true,
         startDist: Math.max(1, getTouchDistance(t1, t2)),
         startZoom: zoom,
         scale: 1,
-        midX: (t1.clientX + t2.clientX) / 2 - rect.left,
-        midY: (t1.clientY + t2.clientY) / 2 - rect.top,
+        midX,
+        midY,
       };
+      setPinchOrigin({
+        x: container.scrollLeft + midX,
+        y: container.scrollTop + midY,
+      });
       setPinchScale(1);
     } else if (e.touches.length === 1) {
       const now = Date.now();
@@ -452,10 +462,13 @@ export function PdfViewer({ fileUrl, title }: PdfViewerProps) {
           </div>
         ) : (
           <div
-            className="min-w-max origin-top-left transition-transform duration-75"
+            className="min-w-max"
             style={
               pinchScale !== 1
-                ? { transform: `scale(${pinchScale})` }
+                ? {
+                    transform: `scale(${pinchScale})`,
+                    transformOrigin: `${pinchOrigin.x}px ${pinchOrigin.y}px`,
+                  }
                 : undefined
             }
           >

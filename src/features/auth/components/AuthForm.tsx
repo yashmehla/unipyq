@@ -15,11 +15,14 @@ import {
 
 interface AuthFormProps {
   mode: 'login' | 'signup';
+  initialError?: string;
 }
 
-export function AuthForm({ mode }: AuthFormProps) {
+export function AuthForm({ mode, initialError }: AuthFormProps) {
   const router = useRouter();
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(
+    initialError ?? null
+  );
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -181,7 +184,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         )}
 
         {infoMessage && (
-          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
             {infoMessage}
           </p>
         )}

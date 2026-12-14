@@ -218,7 +218,9 @@ export function InstitutionManagement({
       {feedback && (
         <p
           className={`rounded-lg px-4 py-3 text-sm ${
-            feedback.isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'
+            feedback.isError
+              ? 'border border-red-200 bg-red-50 text-red-800'
+              : 'border border-green-200 bg-green-50 text-green-800'
           }`}
           role={feedback.isError ? 'alert' : 'status'}
         >

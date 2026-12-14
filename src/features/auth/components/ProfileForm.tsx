@@ -48,7 +48,8 @@ export function ProfileForm({
       institute_id: existingProfile?.institute_id ?? '',
       programme_id: existingProfile?.programme_id ?? '',
       scheme_id: existingProfile?.scheme_id ?? '',
-      current_semester: existingProfile?.current_semester ?? 3,
+      current_semester:
+        existingProfile?.current_semester ?? ('' as unknown as number),
       admission_year:
         existingProfile?.admission_year ?? new Date().getFullYear(),
     },
@@ -251,6 +252,7 @@ export function ProfileForm({
             {...register('current_semester', { valueAsNumber: true })}
             className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
           >
+            <option value="">Select semester</option>
             {Array.from({ length: maxSemesters }, (_, i) => i + 1).map(
               (sem) => (
                 <option key={sem} value={sem}>

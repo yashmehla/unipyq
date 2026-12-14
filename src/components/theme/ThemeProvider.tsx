@@ -84,7 +84,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const cycleMode = useCallback(() => {
     const order: ThemeMode[] = ['system', 'light', 'dark'];
     const idx = order.indexOf(mode);
-    setMode(order[(idx + 1) % order.length]);
+    const nextMode = order[(idx + 1) % order.length] ?? 'system';
+    setMode(nextMode);
   }, [mode, setMode]);
 
   return (

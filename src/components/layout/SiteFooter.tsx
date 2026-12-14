@@ -48,13 +48,19 @@ export function SiteFooter() {
             <Link href="/test/legal/privacy" className="hover:text-neutral-900">
               Privacy Policy
             </Link>
-            <Link href="/test/legal/terms" className="hover:text-neutral-900">
+            <Link
+              href="/test/legal/terms"
+              className="text-right hover:text-neutral-900 sm:text-left"
+            >
               Terms of Use
             </Link>
             <Link href="/test/legal/takedown" className="hover:text-neutral-900">
               Copyright &amp; Takedown
             </Link>
-            <Link href="/test/legal/disclaimer" className="hover:text-neutral-900">
+            <Link
+              href="/test/legal/disclaimer"
+              className="text-right hover:text-neutral-900 sm:text-left"
+            >
               Disclaimer
             </Link>
           </div>

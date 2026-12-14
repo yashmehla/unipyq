@@ -64,7 +64,7 @@ export default async function ProgrammePage({ params }: Props) {
         ]}
       />
 
-      <h1 className="text-2xl font-semibold text-neutral-900">
+      <h1 className="font-serif text-2xl font-medium text-neutral-950 sm:text-3xl">
         {programme.name}
       </h1>
       <p className="mt-1 text-sm text-neutral-600">

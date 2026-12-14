@@ -46,7 +46,7 @@ export default async function SearchPage({ searchParams }: Props) {
     <main className="animate-page-in mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <Breadcrumbs items={[{ label: 'Search' }]} />
 
-      <h1 className="text-2xl font-semibold text-neutral-900">
+      <h1 className="font-serif text-2xl font-medium text-neutral-950 sm:text-3xl">
         Search Archive
       </h1>
       <p className="mt-1 text-sm text-neutral-600">

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { getUniversities } from '@/features/catalogue/queries';
 import { LoggedInHomeSection } from '@/features/student/components/LoggedInHomeSection';
+import { HeroAuthButton } from '@/features/student/components/HeroAuthButton';
 
 export const revalidate = 120;
 
@@ -77,6 +78,7 @@ export default async function HomePage() {
                 Browse Catalogue
                 <ArrowRight className="h-4 w-4 text-emerald-300" />
               </Link>
+              <HeroAuthButton />
             </div>
           </section>
         </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -48,11 +48,22 @@ export function PdfViewer({
   subjectCode,
 }: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pageWrapperRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
+  const renderTasksRef = useRef<
+    Map<number, { promise: Promise<void>; cancel?: () => void }>
+  >(new Map());
+  const renderedKeyRef = useRef<Map<number, string>>(new Map());
+  const visiblePagesRef = useRef<Set<number>>(new Set([1]));
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
+  const initialPageRestoredRef = useRef<boolean>(false);
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<{ width: number; height: number }>({
+    width: 680,
+    height: 920,
+  });
   const [zoom, setZoom] = useState<number>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -88,7 +99,6 @@ export function PdfViewer({
     return false;
   });
   const [loading, setLoading] = useState<boolean>(true);
-  const [rendering, setRendering] = useState<boolean>(false);
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [pinchScale, setPinchScale] = useState<number>(1);
@@ -113,11 +123,57 @@ export function PdfViewer({
   }>({ active: false, startDist: 0, startZoom: 1, scale: 1, midX: 0, midY: 0 });
   const lastTapRef = useRef<number>(0);
 
+  const renderPageNumber = useCallback(
+    async (pageNum: number, activeZoom: number) => {
+      const doc = pdfDocRef.current;
+      const canvas = canvasRefs.current.get(pageNum);
+      const container = containerRef.current;
+      if (!doc || !canvas || !container) return;
+
+      const availableWidth = Math.max(container.clientWidth - 32, 280);
+      const renderKey = `${availableWidth}:${activeZoom}`;
+      if (renderedKeyRef.current.get(pageNum) === renderKey) return;
+
+      renderTasksRef.current.get(pageNum)?.cancel?.();
+
+      try {
+        const page = await doc.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const fitScale = availableWidth / baseViewport.width;
+        const finalScale = Math.max(0.4, Math.min(fitScale * activeZoom, 4));
+        const viewport = page.getViewport({ scale: finalScale });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const task = page.render({
+          canvasContext: ctx,
+          viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        });
+        renderTasksRef.current.set(pageNum, task);
+        await task.promise;
+        renderedKeyRef.current.set(pageNum, renderKey);
+      } catch {
+        // Ignore canceled renders
+      }
+    },
+    []
+  );
+
   // Load PDF document via PDF.js
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setFallbackMode(false);
+    initialPageRestoredRef.current = false;
+    renderedKeyRef.current.clear();
 
     async function loadPdf() {
       try {
@@ -143,6 +199,17 @@ export function PdfViewer({
         }
 
         pdfDocRef.current = doc;
+        const firstPage = await doc.getPage(1);
+        const baseVp = firstPage.getViewport({ scale: 1 });
+        const containerWidth = containerRef.current
+          ? Math.max(containerRef.current.clientWidth - 32, 280)
+          : 680;
+        const fit = containerWidth / baseVp.width;
+
+        setPageSize({
+          width: Math.floor(baseVp.width * fit),
+          height: Math.floor(baseVp.height * fit),
+        });
         setNumPages(doc.numPages);
 
         let initialPage = 1;
@@ -150,10 +217,7 @@ export function PdfViewer({
           try {
             const raw = window.localStorage.getItem('unipyq_recent_reads');
             if (raw) {
-              const list = JSON.parse(raw) as {
-                id: string;
-                page: number;
-              }[];
+              const list = JSON.parse(raw) as { id: string; page: number }[];
               const match = list.find((item) => item.id === resourceId);
               if (
                 match &&
@@ -182,10 +246,105 @@ export function PdfViewer({
 
     return () => {
       cancelled = true;
+      renderTasksRef.current.forEach((task) => task.cancel?.());
+      renderTasksRef.current.clear();
       pdfDocRef.current?.destroy?.().catch(() => {});
       pdfDocRef.current = null;
     };
   }, [fileUrl, resourceId]);
+
+  // Update placeholder dimensions when zoom/fullscreen changes and re-render visible pages
+  useEffect(() => {
+    const doc = pdfDocRef.current;
+    const container = containerRef.current;
+    if (!doc || !container || loading || fallbackMode || numPages === 0) return;
+
+    let cancelled = false;
+    doc.getPage(1).then((firstPage) => {
+      if (cancelled) return;
+      const baseVp = firstPage.getViewport({ scale: 1 });
+      const availableWidth = Math.max(container.clientWidth - 32, 280);
+      const fitScale = availableWidth / baseVp.width;
+      const finalScale = Math.max(0.4, Math.min(fitScale * zoom, 4));
+      const vp = firstPage.getViewport({ scale: finalScale });
+      setPageSize({
+        width: Math.floor(vp.width),
+        height: Math.floor(vp.height),
+      });
+    });
+
+    renderedKeyRef.current.clear();
+    visiblePagesRef.current.forEach((p) => {
+      void renderPageNumber(p, zoom);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [zoom, isFullscreen, loading, fallbackMode, numPages, renderPageNumber]);
+
+  // Observe pages as user scrolls so nearby pages render lazily in sequence
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || loading || fallbackMode || numPages === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestVisiblePage: number | null = null;
+        let bestRatio = 0;
+
+        for (const entry of entries) {
+          const pageAttr = entry.target.getAttribute('data-page');
+          const p = pageAttr ? Number(pageAttr) : NaN;
+          if (!Number.isInteger(p)) continue;
+
+          if (entry.isIntersecting) {
+            visiblePagesRef.current.add(p);
+            void renderPageNumber(p, zoom);
+            if (p + 1 <= numPages) {
+              visiblePagesRef.current.add(p + 1);
+              void renderPageNumber(p + 1, zoom);
+            }
+            if (entry.intersectionRatio > bestRatio) {
+              bestRatio = entry.intersectionRatio;
+              bestVisiblePage = p;
+            }
+          } else {
+            visiblePagesRef.current.delete(p);
+          }
+        }
+
+        if (bestVisiblePage !== null) {
+          setPageNumber(bestVisiblePage);
+        }
+      },
+      {
+        root: container,
+        rootMargin: '450px 0px',
+        threshold: [0.05, 0.25, 0.5, 0.75],
+      }
+    );
+
+    for (let p = 1; p <= numPages; p++) {
+      const el = pageWrapperRefs.current.get(p);
+      if (el) observer.observe(el);
+    }
+
+    // Restore last read page once after mount
+    if (!initialPageRestoredRef.current && pageNumber > 1) {
+      initialPageRestoredRef.current = true;
+      const target = pageWrapperRefs.current.get(pageNumber);
+      if (target) {
+        requestAnimationFrame(() => {
+          target.scrollIntoView({ block: 'start' });
+        });
+      }
+    } else {
+      initialPageRestoredRef.current = true;
+    }
+
+    return () => observer.disconnect();
+  }, [loading, fallbackMode, numPages, zoom, renderPageNumber, pageNumber]);
 
   // Persist last read page & reader preferences
   useEffect(() => {
@@ -231,61 +390,6 @@ export function PdfViewer({
     }
   }, [zoom, nightMode]);
 
-  // Render active page at current zoom & devicePixelRatio
-  useEffect(() => {
-    const doc = pdfDocRef.current;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!doc || !canvas || !container || loading || fallbackMode) return;
-
-    let cancelled = false;
-    let renderTask: { promise: Promise<void>; cancel?: () => void } | null =
-      null;
-
-    async function renderPage() {
-      if (!doc || !canvas || !container) return;
-      setRendering(true);
-      try {
-        const page = await doc.getPage(pageNumber);
-        if (cancelled) return;
-
-        const baseViewport = page.getViewport({ scale: 1 });
-        const availableWidth = Math.max(container.clientWidth - 32, 280);
-        const fitScale = availableWidth / baseViewport.width;
-        const finalScale = Math.max(0.4, Math.min(fitScale * zoom, 4));
-
-        const viewport = page.getViewport({ scale: finalScale });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        renderTask = page.render({
-          canvasContext: ctx,
-          viewport,
-          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-        });
-        await renderTask.promise;
-      } catch {
-        // Ignore canceled renders
-      } finally {
-        if (!cancelled) setRendering(false);
-      }
-    }
-
-    renderPage();
-
-    return () => {
-      cancelled = true;
-      renderTask?.cancel?.();
-    };
-  }, [pageNumber, zoom, loading, fallbackMode, isFullscreen]);
-
   // Prevent browser page-level pinch zoom when pinching inside the PDF viewport
   useEffect(() => {
     const container = containerRef.current;
@@ -304,6 +408,15 @@ export function PdfViewer({
       container.removeEventListener('touchmove', preventBrowserPinch);
     };
   }, [loading, fallbackMode]);
+
+  function jumpToPage(targetPage: number) {
+    const clamped = Math.max(1, Math.min(numPages, targetPage));
+    setPageNumber(clamped);
+    const el = pageWrapperRefs.current.get(clamped);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 
   function handleZoomChange(nextZoom: number) {
     const container = containerRef.current;
@@ -478,7 +591,7 @@ export function PdfViewer({
           <button
             type="button"
             disabled={pageNumber <= 1}
-            onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+            onClick={() => jumpToPage(pageNumber - 1)}
             aria-label="Previous page"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
@@ -490,7 +603,7 @@ export function PdfViewer({
           <button
             type="button"
             disabled={pageNumber >= numPages}
-            onClick={() => setPageNumber((p) => Math.min(numPages, p + 1))}
+            onClick={() => jumpToPage(pageNumber + 1)}
             aria-label="Next page"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
@@ -562,7 +675,7 @@ export function PdfViewer({
         </div>
       </div>
 
-      {/* Scrollable / pan-friendly canvas viewport */}
+      {/* Continuous scrollable multi-page canvas viewport */}
       <div
         ref={containerRef}
         onPointerDown={handlePointerDown}
@@ -585,7 +698,7 @@ export function PdfViewer({
           </div>
         ) : (
           <div
-            className="min-w-max"
+            className="min-w-max space-y-4"
             style={
               pinchScale !== 1
                 ? {
@@ -595,17 +708,31 @@ export function PdfViewer({
                 : undefined
             }
           >
-            <canvas
-              ref={canvasRef}
-              className={`mx-auto block rounded bg-white shadow-sm ${
-                nightMode ? 'brightness-90 contrast-110 invert hue-rotate-180' : ''
-              }`}
-            />
-            {rendering && (
-              <p className="mt-2 text-center text-xs text-neutral-500">
-                Rendering...
-              </p>
-            )}
+            {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
+              <div
+                key={p}
+                data-page={p}
+                ref={(el) => {
+                  if (el) pageWrapperRefs.current.set(p, el);
+                  else pageWrapperRefs.current.delete(p);
+                }}
+                style={{
+                  minWidth: `${pageSize.width}px`,
+                  minHeight: `${pageSize.height}px`,
+                }}
+                className="mx-auto flex flex-col items-center justify-center rounded bg-white shadow-sm"
+              >
+                <canvas
+                  ref={(el) => {
+                    if (el) canvasRefs.current.set(p, el);
+                    else canvasRefs.current.delete(p);
+                  }}
+                  className={`block rounded ${
+                    nightMode ? 'brightness-90 contrast-110 invert hue-rotate-180' : ''
+                  }`}
+                />
+              </div>
+            ))}
           </div>
         )}
       </div>

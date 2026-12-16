@@ -207,6 +207,7 @@ export async function getSubjectOfferingBySlug(
     .in('semester_id', semesterIds)
     .eq('slug', subjectSlug)
     .eq('is_active', true)
+    .limit(1)
     .maybeSingle();
 
   return (data as SubjectOffering | null) ?? null;

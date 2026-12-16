@@ -109,6 +109,7 @@ export function PdfViewer({
   const [fallbackMode, setFallbackMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [jumpInput, setJumpInput] = useState<string>('1');
+  const [zoomInput, setZoomInput] = useState<string>('100');
   const [pinnedPages, setPinnedPages] = useState<number[]>(() => {
     if (!resourceId || typeof window === 'undefined') return [];
     try {
@@ -413,7 +414,11 @@ export function PdfViewer({
     }
   }, [zoom, nightMode]);
 
-  // Prevent browser page-level pinch zoom when pinching inside the PDF viewport
+  useEffect(() => {
+    setZoomInput(String(Math.round(zoom * 100)));
+  }, [zoom]);
+
+  // Prevent browser page-level pinch zoom & support desktop trackpad pinch / Ctrl+wheel
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -424,13 +429,33 @@ export function PdfViewer({
       }
     }
 
+    function handleWheelZoom(e: WheelEvent) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+
+      const factor = Math.exp(-e.deltaY * 0.005);
+      const currentZoom = zoomRef.current;
+      const nextZoom = Math.max(
+        0.25,
+        Math.min(4, Number((currentZoom * factor).toFixed(2)))
+      );
+      if (Math.abs(nextZoom - currentZoom) < 0.01) return;
+
+      pendingAnchorRef.current = captureAnchor(e.clientX, e.clientY);
+      setZoom(nextZoom);
+    }
+
     container.addEventListener('touchmove', preventBrowserPinch, {
+      passive: false,
+    });
+    container.addEventListener('wheel', handleWheelZoom, {
       passive: false,
     });
     return () => {
       container.removeEventListener('touchmove', preventBrowserPinch);
+      container.removeEventListener('wheel', handleWheelZoom);
     };
-  }, [loading, fallbackMode]);
+  }, [loading, fallbackMode, numPages]);
 
   function handleContainerScroll() {
     const container = containerRef.current;
@@ -785,23 +810,52 @@ export function PdfViewer({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            disabled={zoom <= 0.6}
+            disabled={zoom <= 0.25}
             onClick={() =>
-              handleZoomChange(Math.max(0.5, Number((zoom - 0.25).toFixed(2))))
+              handleZoomChange(Math.max(0.25, Number((zoom - 0.25).toFixed(2))))
             }
             aria-label="Zoom out"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
             <ZoomOut className="h-4 w-4" />
           </button>
-          <span className="min-w-[48px] text-center font-medium text-neutral-700">
-            {Math.round(zoom * 100)}%
-          </span>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const pct = Number(zoomInput);
+              if (Number.isFinite(pct) && pct >= 25 && pct <= 400) {
+                handleZoomChange(Number((pct / 100).toFixed(2)));
+              } else {
+                setZoomInput(String(Math.round(zoom * 100)));
+              }
+            }}
+            className="flex items-center gap-0.5 text-neutral-700"
+          >
+            <input
+              type="number"
+              min={25}
+              max={400}
+              value={zoomInput}
+              onChange={(e) => setZoomInput(e.target.value)}
+              onBlur={() => {
+                const pct = Number(zoomInput);
+                if (Number.isFinite(pct) && pct >= 25 && pct <= 400) {
+                  const target = Number((pct / 100).toFixed(2));
+                  if (Math.abs(target - zoom) >= 0.01) handleZoomChange(target);
+                } else {
+                  setZoomInput(String(Math.round(zoom * 100)));
+                }
+              }}
+              aria-label="Custom zoom percentage"
+              className="h-7 w-12 rounded border border-neutral-200 bg-neutral-50 px-1 text-center text-xs font-medium text-neutral-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+            />
+            <span className="text-xs text-neutral-500">%</span>
+          </form>
           <button
             type="button"
-            disabled={zoom >= 3}
+            disabled={zoom >= 4}
             onClick={() =>
-              handleZoomChange(Math.min(3, Number((zoom + 0.25).toFixed(2))))
+              handleZoomChange(Math.min(4, Number((zoom + 0.25).toFixed(2))))
             }
             aria-label="Zoom in"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"

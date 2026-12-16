@@ -68,6 +68,9 @@ export function PdfViewer({
     width: 680,
     height: 920,
   });
+  const [pageDimensions, setPageDimensions] = useState<
+    Record<number, { width: number; height: number }>
+  >({});
   const [zoom, setZoom] = useState<number>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -162,6 +165,23 @@ export function PdfViewer({
       try {
         const page = await doc.getPage(pageNum);
         const baseViewport = page.getViewport({ scale: 1 });
+        setPageDimensions((prev) => {
+          const existing = prev[pageNum];
+          if (
+            existing &&
+            Math.abs(existing.width - baseViewport.width) < 1 &&
+            Math.abs(existing.height - baseViewport.height) < 1
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            [pageNum]: {
+              width: baseViewport.width,
+              height: baseViewport.height,
+            },
+          };
+        });
         const fitScale = availableWidth / baseViewport.width;
         const finalScale = Math.max(0.4, Math.min(fitScale * activeZoom, 4));
         const viewport = page.getViewport({ scale: finalScale });
@@ -880,31 +900,38 @@ export function PdfViewer({
                 : undefined
             }
           >
-            {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
-              <div
-                key={p}
-                data-page={p}
-                ref={(el) => {
-                  if (el) pageWrapperRefs.current.set(p, el);
-                  else pageWrapperRefs.current.delete(p);
-                }}
-                style={{
-                  width: `${pageSize.width}px`,
-                  height: `${pageSize.height}px`,
-                }}
-                className="mx-auto overflow-hidden rounded bg-white shadow-sm"
-              >
-                <canvas
+            {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => {
+              const dims = pageDimensions[p] ?? basePage;
+              const pFitScale = baseWidthRef.current / Math.max(dims.width, 1);
+              const pScale = Math.max(0.4, Math.min(pFitScale * zoom, 4));
+              const pWidth = Math.floor(dims.width * pScale);
+              const pHeight = Math.floor(dims.height * pScale);
+              return (
+                <div
+                  key={p}
+                  data-page={p}
                   ref={(el) => {
-                    if (el) canvasRefs.current.set(p, el);
-                    else canvasRefs.current.delete(p);
+                    if (el) pageWrapperRefs.current.set(p, el);
+                    else pageWrapperRefs.current.delete(p);
                   }}
-                  className={`block h-full w-full rounded ${
-                    nightMode ? 'brightness-90 contrast-110 invert hue-rotate-180' : ''
-                  }`}
-                />
-              </div>
-            ))}
+                  style={{
+                    width: `${pWidth}px`,
+                    height: `${pHeight}px`,
+                  }}
+                  className="mx-auto overflow-hidden rounded bg-white shadow-sm"
+                >
+                  <canvas
+                    ref={(el) => {
+                      if (el) canvasRefs.current.set(p, el);
+                      else canvasRefs.current.delete(p);
+                    }}
+                    className={`block h-full w-full rounded ${
+                      nightMode ? 'brightness-90 contrast-110 invert hue-rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

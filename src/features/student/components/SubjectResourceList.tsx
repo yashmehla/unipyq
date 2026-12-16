@@ -165,7 +165,7 @@ export function SubjectResourceList({
     const isBm = bookmarkedIds.includes(r.id);
     const isSv = solvedIds.includes(r.id);
     return (
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
         {signedIn && (
           <>
             <button
@@ -260,7 +260,7 @@ export function SubjectResourceList({
                 {pyqs.map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 sm:p-4"
+                    className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
                   >
                     <div className="min-w-0">
                       <Link
@@ -293,7 +293,7 @@ export function SubjectResourceList({
                 {notes.map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 sm:p-4"
+                    className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
                   >
                     <div className="min-w-0">
                       <Link
@@ -328,7 +328,7 @@ export function SubjectResourceList({
                 {videos.map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 sm:p-4"
+                    className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
                   >
                     <div className="min-w-0">
                       <Link

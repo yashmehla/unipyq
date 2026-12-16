@@ -119,7 +119,7 @@ export default async function SearchPage({ searchParams }: Props) {
               {results.subjects.map((sub) => {
                 const href =
                   sub.university && sub.institute && sub.programme && sub.semester
-                    ? `/test/browse/${sub.university.slug}/${sub.institute.slug}/${sub.programme.slug}/sem-${sub.semester.number}/${sub.slug}`
+                    ? `/test/browse/${sub.university.slug}/${sub.institute.slug}/${sub.programme.slug}/sem-${sub.semester.number}/${sub.slug}?sem=${sub.semester.id}`
                     : '/test/browse';
 
                 return (

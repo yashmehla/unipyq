@@ -1,4 +1,6 @@
 import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 
 export default function ComingSoonPage() {
@@ -84,6 +86,13 @@ export default function ComingSoonPage() {
           <h1 className="font-serif text-2xl italic tracking-wide text-neutral-800 sm:text-3xl dark:text-neutral-200">
             Coming Soon
           </h1>
+          <Link
+            href="/test"
+            className="mt-2 inline-flex items-center gap-2 rounded-md border border-neutral-900 bg-neutral-900 px-5 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-white transition hover:border-[#BC363E] hover:bg-[#BC363E] dark:border-neutral-200 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:border-[#BC363E] dark:hover:bg-[#BC363E] dark:hover:text-white"
+          >
+            Access Beta
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </section>
     </main>

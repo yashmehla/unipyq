@@ -8,21 +8,25 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-neutral-200 bg-neutral-50">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs leading-relaxed text-amber-900 sm:px-4 dark:border-amber-900/50 dark:bg-amber-950/35 dark:text-amber-200">
-          <strong>Disclaimer:</strong> UniPYQ is an independent, student-run
-          academic resource platform and is <strong>not affiliated with</strong>
-          , endorsed by, or officially connected to any university or institute.
-          For copyright or takedown requests, contact{' '}
+        <p className="text-xs leading-relaxed text-neutral-500">
+          UniPYQ is an independent student archive, not affiliated with any
+          university. Takedown contact:{' '}
           <a
             href={`mailto:${NEXT_PUBLIC_TAKEDOWN_EMAIL}`}
-            className="font-medium underline"
+            className="text-neutral-700 underline underline-offset-2 hover:text-neutral-900"
           >
             {NEXT_PUBLIC_TAKEDOWN_EMAIL}
           </a>
-          .
-        </div>
+          {' · '}
+          <Link
+            href="/test/legal/disclaimer"
+            className="text-neutral-700 underline underline-offset-2 hover:text-neutral-900"
+          >
+            Read more
+          </Link>
+        </p>
 
-        <div className="mt-5 flex flex-col gap-5 border-t border-neutral-200/80 pt-5 text-xs text-neutral-600 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-5 border-t border-neutral-200/80 pt-5 text-xs text-neutral-600 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-neutral-800">UniPYQ</span>

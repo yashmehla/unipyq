@@ -53,7 +53,7 @@ export default async function HomePage() {
                 <input
                   type="search"
                   name="q"
-                  placeholder="Search by code (CS301), initials (COA), or subject..."
+                  placeholder="Search by subject code or name (e.g. CS301, COA)..."
                   className="w-full bg-transparent py-2 pl-9 pr-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
                 />
               </div>

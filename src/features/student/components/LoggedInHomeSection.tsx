@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Clock, Pin, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Pin } from 'lucide-react';
 
 interface HomeSubject {
   id: string;
@@ -65,17 +65,16 @@ export function LoggedInHomeSection() {
   if (!data?.signedIn) return null;
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
-      <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs sm:p-6">
+    <section className="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
+      <div className="rounded-xl border border-neutral-200 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-700">
-              <Sparkles className="h-3.5 w-3.5" />
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
               {data.semesterNumber
                 ? `My Semester ${data.semesterNumber}`
                 : 'Your Workspace'}
             </p>
-            <h2 className="mt-1 text-lg font-semibold text-neutral-900 sm:text-xl">
+            <h2 className="mt-0.5 text-lg font-semibold text-neutral-900 sm:text-xl">
               {data.fullName ? `Welcome back, ${data.fullName}` : 'Welcome back'}
             </h2>
           </div>

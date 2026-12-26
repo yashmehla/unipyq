@@ -84,11 +84,13 @@ export function HeaderAuthNav() {
 
       {nav.signedIn ? (
         <Link
-          href="/test/dashboard"
+          href={nav.isAdmin ? '/test/admin' : '/test/dashboard'}
           className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm font-medium text-neutral-800 transition hover:bg-neutral-100"
         >
           <User className="h-4 w-4 text-emerald-600" />
-          <span className="hidden sm:inline">Account</span>
+          <span className="hidden sm:inline">
+            {nav.isAdmin ? 'Admin Console' : 'Account'}
+          </span>
         </Link>
       ) : (
         <Link

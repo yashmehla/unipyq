@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { requireUser } from '@/features/auth/server';
 import {
   hasAdminConsoleRole,
@@ -7,7 +8,6 @@ import {
   hasModeratorOrAdminRole,
 } from '@/features/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { AccountControls } from '@/features/student/components/AccountControls';
 import {
   StudentDashboardTabs,
@@ -23,121 +23,7 @@ export default async function StudentDashboardPage() {
   const isCr = getActiveCrScopes(roles).length > 0;
 
   if (isAdmin) {
-    const admin = createAdminClient();
-    const [
-      { count: approvedResourcesCount },
-      { count: pendingResourcesCount },
-      { count: openReportsCount },
-      { count: activeCrCount },
-    ] = await Promise.all([
-      admin
-        .from('resources')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'approved'),
-      admin
-        .from('resources')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'pending'),
-      admin
-        .from('resource_reports')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'open'),
-      admin
-        .from('user_roles')
-        .select('id', { count: 'exact', head: true })
-        .eq('role', 'cr')
-        .eq('is_active', true),
-    ]);
-
-    return (
-      <main className="animate-page-in mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-        <div className="flex flex-col justify-between gap-4 border-b border-neutral-200 pb-5 sm:flex-row sm:items-end">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-neutral-900 sm:text-2xl">
-                Superadmin Workspace
-              </h1>
-              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-800">
-                Superadmin
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-neutral-600">
-              Site-wide administration, moderation, and platform security controls.
-            </p>
-          </div>
-          <AccountControls isSuperAdmin />
-        </div>
-
-        <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-neutral-200 bg-white p-4">
-            <p className="text-xs font-medium text-neutral-500">Approved Resources</p>
-            <p className="mt-1 text-2xl font-semibold text-neutral-900">
-              {approvedResourcesCount ?? 0}
-            </p>
-          </div>
-          <Link
-            href="/test/moderation"
-            className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-amber-400"
-          >
-            <p className="text-xs font-medium text-neutral-500">Pending Review</p>
-            <p className="mt-1 text-2xl font-semibold text-amber-700">
-              {pendingResourcesCount ?? 0}
-            </p>
-          </Link>
-          <div className="rounded-xl border border-neutral-200 bg-white p-4">
-            <p className="text-xs font-medium text-neutral-500">Open Reports</p>
-            <p className="mt-1 text-2xl font-semibold text-red-700">
-              {openReportsCount ?? 0}
-            </p>
-          </div>
-          <div className="rounded-xl border border-neutral-200 bg-white p-4">
-            <p className="text-xs font-medium text-neutral-500">Active CRs</p>
-            <p className="mt-1 text-2xl font-semibold text-neutral-900">
-              {activeCrCount ?? 0}
-            </p>
-          </div>
-        </section>
-
-        <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Link
-            href="/test/admin"
-            className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 transition hover:border-emerald-500"
-          >
-            <p className="text-sm font-semibold text-emerald-950">Admin Console</p>
-            <p className="mt-1 text-xs text-emerald-800">
-              Manage universities, institutes, roles, users, security &amp; settings.
-            </p>
-          </Link>
-          <Link
-            href="/test/moderation"
-            className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
-          >
-            <p className="text-sm font-semibold text-neutral-900">Moderation Queue</p>
-            <p className="mt-1 text-xs text-neutral-600">
-              Review pending uploads and reported materials.
-            </p>
-          </Link>
-          <Link
-            href="/test/upload"
-            className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
-          >
-            <p className="text-sm font-semibold text-neutral-900">Upload Material</p>
-            <p className="mt-1 text-xs text-neutral-600">
-              Publish official PYQs, notes, or video links directly.
-            </p>
-          </Link>
-          <Link
-            href="/test/browse"
-            className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
-          >
-            <p className="text-sm font-semibold text-neutral-900">Browse Catalogue</p>
-            <p className="mt-1 text-xs text-neutral-600">
-              Inspect public university, institute, and subject pages.
-            </p>
-          </Link>
-        </section>
-      </main>
-    );
+    redirect('/test/admin');
   }
 
   const supabase = await createClient();
@@ -160,12 +46,14 @@ export default async function StudentDashboardPage() {
   let resourcesQuery = hasAcademicProfile
     ? supabase
         .from('resources')
-        .select('*')
+        .select(
+          'id, subject_offering_id, subject_code, subject_name, resource_type, pyq_exam_type, exam_year, title, approved_at, created_at'
+        )
         .eq('status', 'approved')
         .eq('programme_id', profile!.programme_id)
         .eq('semester_number', profile!.current_semester)
         .order('approved_at', { ascending: false, nullsFirst: false })
-        .limit(200)
+        .limit(80)
     : null;
   if (resourcesQuery && profile?.institute_id) {
     resourcesQuery = resourcesQuery.or(

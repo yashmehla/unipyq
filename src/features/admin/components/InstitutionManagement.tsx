@@ -16,6 +16,7 @@ interface InstitutionManagementProps {
   isSuperAdmin: boolean;
   universities: University[];
   institutes: Institute[];
+  institutionLogos?: Record<string, string>;
 }
 
 function slugFromName(value: string) {
@@ -30,6 +31,7 @@ export function InstitutionManagement({
   isSuperAdmin,
   universities,
   institutes,
+  institutionLogos = {},
 }: InstitutionManagementProps) {
   const router = useRouter();
   const firstUniversity = universities[0];
@@ -46,6 +48,7 @@ export function InstitutionManagement({
   const [newUniversitySlug, setNewUniversitySlug] = useState('');
   const [newUniversityCity, setNewUniversityCity] = useState('');
   const [newUniversityState, setNewUniversityState] = useState('');
+  const [newUniversityLogo, setNewUniversityLogo] = useState('');
 
   const [newInstituteUniversityId, setNewInstituteUniversityId] = useState(
     firstUniversity?.id ?? ''
@@ -54,6 +57,7 @@ export function InstitutionManagement({
   const [newInstituteShortName, setNewInstituteShortName] = useState('');
   const [newInstituteSlug, setNewInstituteSlug] = useState('');
   const [newInstituteCity, setNewInstituteCity] = useState('');
+  const [newInstituteLogo, setNewInstituteLogo] = useState('');
 
   const [editUniversityId, setEditUniversityId] = useState(firstUniversity?.id ?? '');
   const [editUniversityName, setEditUniversityName] = useState(firstUniversity?.name ?? '');
@@ -63,6 +67,9 @@ export function InstitutionManagement({
   const [editUniversitySlug, setEditUniversitySlug] = useState(firstUniversity?.slug ?? '');
   const [editUniversityCity, setEditUniversityCity] = useState(firstUniversity?.city ?? '');
   const [editUniversityState, setEditUniversityState] = useState(firstUniversity?.state ?? '');
+  const [editUniversityLogo, setEditUniversityLogo] = useState(
+    firstUniversity?.id ? institutionLogos[firstUniversity.id] ?? '' : ''
+  );
   const [editUniversityActive, setEditUniversityActive] = useState(
     firstUniversity?.is_active ?? true
   );
@@ -74,6 +81,9 @@ export function InstitutionManagement({
   );
   const [editInstituteSlug, setEditInstituteSlug] = useState(firstInstitute?.slug ?? '');
   const [editInstituteCity, setEditInstituteCity] = useState(firstInstitute?.city ?? '');
+  const [editInstituteLogo, setEditInstituteLogo] = useState(
+    firstInstitute?.id ? institutionLogos[firstInstitute.id] ?? '' : ''
+  );
   const [editInstituteActive, setEditInstituteActive] = useState(
     firstInstitute?.is_active ?? true
   );
@@ -86,6 +96,7 @@ export function InstitutionManagement({
     setEditUniversitySlug(university?.slug ?? '');
     setEditUniversityCity(university?.city ?? '');
     setEditUniversityState(university?.state ?? '');
+    setEditUniversityLogo(institutionLogos[id] ?? '');
     setEditUniversityActive(university?.is_active ?? true);
     setFeedback(null);
   }
@@ -97,6 +108,7 @@ export function InstitutionManagement({
     setEditInstituteShortName(institute?.short_name ?? '');
     setEditInstituteSlug(institute?.slug ?? '');
     setEditInstituteCity(institute?.city ?? '');
+    setEditInstituteLogo(institutionLogos[id] ?? '');
     setEditInstituteActive(institute?.is_active ?? true);
     setFeedback(null);
   }
@@ -254,6 +266,7 @@ export function InstitutionManagement({
                 slug: newUniversitySlug,
                 city: newUniversityCity || undefined,
                 state: newUniversityState || undefined,
+                logo_url: newUniversityLogo || null,
               },
               'University added.'
             )
@@ -322,6 +335,17 @@ export function InstitutionManagement({
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
               />
             </label>
+            <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
+              <span>Logo image URL (https://..., optional)</span>
+              <input
+                type="url"
+                value={newUniversityLogo}
+                onChange={(event) => setNewUniversityLogo(event.target.value)}
+                maxLength={500}
+                placeholder="https://example.edu/logo.png"
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
+              />
+            </label>
           </div>
           <div className="mt-6 flex flex-wrap gap-3 border-t border-neutral-100 pt-5">
             <button
@@ -355,6 +379,7 @@ export function InstitutionManagement({
                 short_name: newInstituteShortName,
                 slug: newInstituteSlug,
                 city: newInstituteCity || undefined,
+                logo_url: newInstituteLogo || null,
               },
               'College / institute added.'
             )
@@ -429,6 +454,17 @@ export function InstitutionManagement({
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
               />
             </label>
+            <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
+              <span>Logo image URL (https://..., optional)</span>
+              <input
+                type="url"
+                value={newInstituteLogo}
+                onChange={(event) => setNewInstituteLogo(event.target.value)}
+                maxLength={500}
+                placeholder="https://example.edu/college-logo.png"
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
+              />
+            </label>
           </div>
           <div className="mt-6 flex flex-wrap gap-3 border-t border-neutral-100 pt-5">
             <button
@@ -464,6 +500,7 @@ export function InstitutionManagement({
                 city: editUniversityCity || null,
                 state: editUniversityState || null,
                 is_active: editUniversityActive,
+                ...(isSuperAdmin ? { logo_url: editUniversityLogo || null } : {}),
               },
               'University settings saved.'
             )
@@ -537,6 +574,19 @@ export function InstitutionManagement({
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
               />
             </label>
+            {isSuperAdmin && (
+              <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
+                <span>Logo image URL (https://..., Superadmin only)</span>
+                <input
+                  type="url"
+                  value={editUniversityLogo}
+                  onChange={(event) => setEditUniversityLogo(event.target.value)}
+                  maxLength={500}
+                  placeholder="https://example.edu/logo.png"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
+                />
+              </label>
+            )}
           </div>
           <label className="mt-4 flex items-center gap-2 text-sm text-neutral-700">
             <input
@@ -571,6 +621,7 @@ export function InstitutionManagement({
                 slug: editInstituteSlug,
                 city: editInstituteCity || null,
                 is_active: editInstituteActive,
+                ...(isSuperAdmin ? { logo_url: editInstituteLogo || null } : {}),
               },
               'College / institute settings saved.'
             )
@@ -638,6 +689,19 @@ export function InstitutionManagement({
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
               />
             </label>
+            {isSuperAdmin && (
+              <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
+                <span>Logo image URL (https://..., Superadmin only)</span>
+                <input
+                  type="url"
+                  value={editInstituteLogo}
+                  onChange={(event) => setEditInstituteLogo(event.target.value)}
+                  maxLength={500}
+                  placeholder="https://example.edu/college-logo.png"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
+                />
+              </label>
+            )}
           </div>
           <label className="mt-4 flex items-center gap-2 text-sm text-neutral-700">
             <input

@@ -9,9 +9,14 @@ import {
   GitMerge,
   ScrollText,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import {
+  DEFAULT_PLATFORM_CONTROLS,
+  type PlatformControls,
+} from '@/lib/platform-settings';
 import { InstitutionManagement } from './InstitutionManagement';
 import { AdminOperationsPanel } from './AdminOperationsPanel';
 import type {
@@ -95,6 +100,8 @@ interface AdminConsoleProps {
     semester: Pick<Semester, 'label' | 'number'> | null;
   })[];
   expiredSessionsCount?: number;
+  platformControls?: PlatformControls;
+  institutionLogos?: Record<string, string>;
 }
 
 export function AdminConsole({
@@ -110,6 +117,8 @@ export function AdminConsole({
   semesters,
   subjectOfferings,
   expiredSessionsCount = 0,
+  platformControls = DEFAULT_PLATFORM_CONTROLS,
+  institutionLogos = {},
 }: AdminConsoleProps) {
   const router = useRouter();
   const [activePanel, setActivePanel] = useState<
@@ -121,6 +130,7 @@ export function AdminConsole({
     | 'resources'
     | 'audit'
     | 'maintenance'
+    | 'security'
   >('catalogue');
   const [catalogueMode, setCatalogueMode] = useState<
     'edit' | 'create' | 'bulk' | 'delete'
@@ -134,19 +144,45 @@ export function AdminConsole({
   const [threshold, setThreshold] = useState(autoPublishSetting.threshold);
   const [settingMsg, setSettingMsg] = useState<string | null>(null);
 
+  // Platform kill-switches & announcement state
+  const [uploadsPaused, setUploadsPaused] = useState(platformControls.uploads_paused);
+  const [maintenanceMode, setMaintenanceMode] = useState(
+    platformControls.maintenance_mode
+  );
+  const [announcementEnabled, setAnnouncementEnabled] = useState(
+    platformControls.announcement_enabled
+  );
+  const [announcementText, setAnnouncementText] = useState(
+    platformControls.announcement_text
+  );
+  const [announcementTone, setAnnouncementTone] = useState<
+    'info' | 'warning' | 'danger'
+  >(platformControls.announcement_tone);
+  const [controlsMsg, setControlsMsg] = useState<string | null>(null);
+
   // Role assignment state
+  const [extraUsers, setExtraUsers] = useState<AdminUserSummary[]>([]);
+  const allSelectableUsers = [...users, ...extraUsers.filter((eu) => !users.some((u) => u.id === eu.id))];
   const [targetUserId, setTargetUserId] = useState(users[0]?.id ?? '');
   const [userSearch, setUserSearch] = useState('');
-  const filteredUsers = users.filter((user) =>
+  const [userSearchingServer, setUserSearchingServer] = useState(false);
+  const filteredUsers = allSelectableUsers.filter((user) =>
     `${user.email} ${user.id}`.toLowerCase().includes(userSearch.toLowerCase())
   );
   const [roleType, setRoleType] = useState<
     'cr' | 'moderator' | 'institute_admin' | 'superadmin'
   >('cr');
   const [roleInstituteId, setRoleInstituteId] = useState(institutes[0]?.id ?? '');
-  const [roleProgrammeId, setRoleProgrammeId] = useState(programmes[0]?.id ?? '');
+  const [roleProgrammeId, setRoleProgrammeId] = useState('');
   const [semesterNumber, setSemesterNumber] = useState('');
+  const [roleValidUntil, setRoleValidUntil] = useState('');
+  const [roleListFilter, setRoleListFilter] = useState('');
   const [roleMsg, setRoleMsg] = useState<string | null>(null);
+
+  const selectedRoleInstitute = institutes.find((i) => i.id === roleInstituteId);
+  const filteredRoleProgrammes = selectedRoleInstitute
+    ? programmes.filter((p) => p.university_id === selectedRoleInstitute.university_id)
+    : programmes;
 
   // Catalogue creation state
   const [catKind, setCatKind] = useState<
@@ -412,6 +448,52 @@ export function AdminConsole({
     }
   }
 
+  async function savePlatformControls(e: React.FormEvent) {
+    e.preventDefault();
+    setControlsMsg(null);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: 'platform_controls',
+          uploads_paused: uploadsPaused,
+          maintenance_mode: maintenanceMode,
+          announcement_enabled: announcementEnabled,
+          announcement_text: announcementText,
+          announcement_tone: announcementTone,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      setControlsMsg(
+        res.ok ? 'Platform controls updated.' : json.error ?? 'Failed to save controls.'
+      );
+      if (res.ok) router.refresh();
+    } catch {
+      setControlsMsg('Network error while saving platform controls.');
+    }
+  }
+
+  async function searchServerUsersForRole() {
+    if (!isSuperAdmin || !userSearch.trim()) return;
+    setUserSearchingServer(true);
+    try {
+      const res = await fetch(
+        `/api/admin/users?q=${encodeURIComponent(userSearch.trim())}`
+      );
+      const json = (await res.json()) as { users?: AdminUserSummary[] };
+      if (res.ok && json.users && json.users.length > 0) {
+        setExtraUsers((prev) => {
+          const seen = new Set(prev.map((u) => u.id));
+          return [...prev, ...json.users!.filter((u) => !seen.has(u.id))];
+        });
+        setTargetUserId(json.users[0].id);
+      }
+    } finally {
+      setUserSearchingServer(false);
+    }
+  }
+
   async function assignRole(e: React.FormEvent) {
     e.preventDefault();
     setRoleMsg(null);
@@ -430,7 +512,13 @@ export function AdminConsole({
             : roleType,
           institute_id: scopedInstitute,
           programme_id: roleType === 'cr' && roleProgrammeId ? roleProgrammeId : null,
-          semester_number: roleType === 'cr' ? Number(semesterNumber) : null,
+          semester_number:
+            roleType === 'cr' && semesterNumber.trim()
+              ? Number(semesterNumber)
+              : null,
+          valid_until: roleValidUntil
+            ? new Date(`${roleValidUntil}T23:59:59Z`).toISOString()
+            : null,
         }),
       });
       const json = (await res.json()) as { error?: string };
@@ -849,6 +937,7 @@ export function AdminConsole({
                   { id: 'resources', label: 'Resource search', icon: FileSearch },
                   { id: 'audit', label: 'Audit logs & export', icon: ScrollText },
                   { id: 'maintenance', label: 'Cleanup & merge', icon: GitMerge },
+                  { id: 'security', label: 'Security & reports', icon: ShieldAlert },
                   { id: 'settings', label: 'Platform settings', icon: Settings },
                 ] as const
               ).map(({ id, label, icon: Icon }) => (
@@ -879,6 +968,7 @@ export function AdminConsole({
           isSuperAdmin={isSuperAdmin}
           universities={universities}
           institutes={institutes}
+          institutionLogos={institutionLogos}
         />
       )}
 
@@ -2171,25 +2261,37 @@ export function AdminConsole({
           <div className="grid gap-3 sm:grid-cols-3">
             {users.length > 0 ? (
               <div className="space-y-2 sm:col-span-2">
-                <input
-                  type="search"
-                  aria-label="Find a user by email or UUID"
-                  value={userSearch}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setUserSearch(value);
-                    const matchingUsers = users.filter((candidate) =>
-                      `${candidate.email} ${candidate.id}`
-                        .toLowerCase()
-                        .includes(value.toLowerCase())
-                    );
-                    if (!matchingUsers.some((candidate) => candidate.id === targetUserId)) {
-                      setTargetUserId(matchingUsers[0]?.id ?? '');
-                    }
-                  }}
-                  placeholder="Find user by email or UUID"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="search"
+                    aria-label="Find a user by email or UUID"
+                    value={userSearch}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setUserSearch(value);
+                      const matchingUsers = allSelectableUsers.filter((candidate) =>
+                        `${candidate.email} ${candidate.id}`
+                          .toLowerCase()
+                          .includes(value.toLowerCase())
+                      );
+                      if (!matchingUsers.some((candidate) => candidate.id === targetUserId)) {
+                        setTargetUserId(matchingUsers[0]?.id ?? '');
+                      }
+                    }}
+                    placeholder="Find user by email or UUID"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                  {isSuperAdmin && userSearch.trim().length > 1 && (
+                    <button
+                      type="button"
+                      disabled={userSearchingServer}
+                      onClick={searchServerUsersForRole}
+                      className="shrink-0 rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+                    >
+                      {userSearchingServer ? '...' : 'Search all'}
+                    </button>
+                  )}
+                </div>
                 {filteredUsers.length > 0 ? (
                   <select
                     value={targetUserId}
@@ -2243,18 +2345,37 @@ export function AdminConsole({
               <select
                 value={roleInstituteId}
                 aria-label="Institute scope"
-                onChange={(e) => setRoleInstituteId(e.target.value)}
+                onChange={(e) => {
+                  const nextInstId = e.target.value;
+                  setRoleInstituteId(nextInstId);
+                  const nextInst = institutes.find((i) => i.id === nextInstId);
+                  if (
+                    nextInst &&
+                    roleProgrammeId &&
+                    !programmes.some(
+                      (p) =>
+                        p.id === roleProgrammeId &&
+                        p.university_id === nextInst.university_id
+                    )
+                  ) {
+                    setRoleProgrammeId('');
+                  }
+                }}
                 required={roleType === 'institute_admin' || !isSuperAdmin}
                 className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
               >
                 {roleType === 'cr' && isSuperAdmin && (
                   <option value="">All institutes</option>
                 )}
-                {institutes.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.short_name}
-                  </option>
-                ))}
+                {institutes.map((i) => {
+                  const univ = universities.find((u) => u.id === i.university_id);
+                  return (
+                    <option key={i.id} value={i.id}>
+                      {i.short_name}
+                      {univ ? ` (${univ.short_name})` : ''}
+                    </option>
+                  );
+                })}
               </select>
               {roleType === 'cr' && (
                 <>
@@ -2265,7 +2386,7 @@ export function AdminConsole({
                     className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">All programmes</option>
-                    {programmes.map((p) => (
+                    {filteredRoleProgrammes.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.short_name}
                       </option>
@@ -2274,18 +2395,29 @@ export function AdminConsole({
                   <input
                     type="number"
                     aria-label="Semester scope"
-                    required
                     min={1}
                     max={16}
                     value={semesterNumber}
                     onChange={(e) => setSemesterNumber(e.target.value)}
-                    placeholder="Select semester (1-16)"
+                    placeholder="Semester (blank = all)"
                     className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
                   />
                 </>
               )}
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs text-neutral-600">
+              <span>Expires (optional):</span>
+              <input
+                type="date"
+                value={roleValidUntil}
+                onChange={(e) => setRoleValidUntil(e.target.value)}
+                className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs text-neutral-800"
+              />
+            </label>
+          </div>
 
           <div className="flex items-center gap-3">
             <button
@@ -2307,12 +2439,36 @@ export function AdminConsole({
         </form>
         </section>
         <section className="rounded-2xl border border-neutral-200 bg-white p-6">
-        <h3 className="text-lg font-semibold text-neutral-900">
-          Active assignments <span className="text-neutral-500">({activeRoles.length})</span>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-lg font-semibold text-neutral-900">
+            Active assignments <span className="text-neutral-500">({activeRoles.length})</span>
+          </h3>
+          <input
+            type="search"
+            value={roleListFilter}
+            onChange={(e) => setRoleListFilter(e.target.value)}
+            placeholder="Filter by email, institute, programme..."
+            className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs"
+          />
+        </div>
         <div className="mt-4 space-y-2">
-          {activeRoles.map((r) => {
-            const matchedUser = users.find((u) => u.id === r.user_id);
+          {activeRoles
+            .filter((r) => {
+              if (!roleListFilter.trim()) return true;
+              const matchedUser = allSelectableUsers.find((u) => u.id === r.user_id);
+              const instName = institutes.find((i) => i.id === r.institute_id)?.short_name ?? '';
+              const progName = programmes.find((p) => p.id === r.programme_id)?.short_name ?? '';
+              const haystack = `${r.role} ${matchedUser?.email ?? ''} ${r.user_id} ${instName} ${progName} sem ${r.semester_number ?? ''}`.toLowerCase();
+              return haystack.includes(roleListFilter.toLowerCase());
+            })
+            .map((r) => {
+            const matchedUser = allSelectableUsers.find((u) => u.id === r.user_id);
+            const instName = r.institute_id
+              ? institutes.find((i) => i.id === r.institute_id)?.short_name ?? 'Institute'
+              : null;
+            const progName = r.programme_id
+              ? programmes.find((p) => p.id === r.programme_id)?.short_name ?? 'Programme'
+              : null;
             return (
               <div
                 key={r.id}
@@ -2326,16 +2482,21 @@ export function AdminConsole({
                         : 'SUPERADMIN'
                       : r.role.toUpperCase()}
                   </strong>
-                  {r.institute_id && (
+                  {instName && <> &middot; {instName}</>}
+                  {progName && <> &middot; {progName}</>}
+                  {r.role === 'cr' && (
                     <>
                       {' '}&middot;{' '}
-                      {institutes.find((i) => i.id === r.institute_id)?.short_name ??
-                        'Institute'}
+                      {r.semester_number ? `Sem ${r.semester_number}` : 'All sems'}
                     </>
                   )}
                   {' '}&middot;{' '}
                   {matchedUser?.email ?? r.user_id}
-                  {r.semester_number ? ` · Sem ${r.semester_number}` : ''}
+                  {r.valid_until && (
+                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">
+                      Exp {new Date(r.valid_until).toLocaleDateString()}
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -2401,6 +2562,87 @@ export function AdminConsole({
         </form>
       </section>
 
+      <section className="rounded-xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-neutral-900">
+          Platform Kill-Switches &amp; Site Banner
+        </h2>
+        <p className="mt-1 text-xs text-neutral-600">
+          Emergency controls for pausing uploads or displaying a site-wide notice.
+          Superadmins bypass upload pauses.
+        </p>
+        <form onSubmit={savePlatformControls} className="mt-4 space-y-4">
+          <div className="flex flex-wrap gap-6">
+            <label className="inline-flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={uploadsPaused}
+                onChange={(e) => setUploadsPaused(e.target.checked)}
+                className="h-4 w-4 accent-amber-600"
+              />
+              Pause new uploads (CRs &amp; moderators)
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={maintenanceMode}
+                onChange={(e) => setMaintenanceMode(e.target.checked)}
+                className="h-4 w-4 accent-red-600"
+              />
+              Maintenance mode (pauses uploads + shows notice)
+            </label>
+          </div>
+
+          <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 space-y-3">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-neutral-900">
+              <input
+                type="checkbox"
+                checked={announcementEnabled}
+                onChange={(e) => setAnnouncementEnabled(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              Show custom site-wide announcement banner
+            </label>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <select
+                value={announcementTone}
+                onChange={(e) =>
+                  setAnnouncementTone(
+                    e.target.value as 'info' | 'warning' | 'danger'
+                  )
+                }
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="info">Info (Emerald)</option>
+                <option value="warning">Warning (Amber)</option>
+                <option value="danger">Alert (Red)</option>
+              </select>
+              <input
+                type="text"
+                maxLength={300}
+                placeholder="e.g. End-sem PYQs for Dec 2026 are now live!"
+                value={announcementText}
+                onChange={(e) => setAnnouncementText(e.target.value)}
+                className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs sm:col-span-3"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              className="rounded-lg bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
+            >
+              Save Platform Controls
+            </button>
+            {controlsMsg && (
+              <span className="text-xs font-medium text-emerald-700">
+                {controlsMsg}
+              </span>
+            )}
+          </div>
+        </form>
+      </section>
+
       </div>
       )}
 
@@ -2430,7 +2672,8 @@ export function AdminConsole({
         (activePanel === 'users' ||
           activePanel === 'resources' ||
           activePanel === 'audit' ||
-          activePanel === 'maintenance') && (
+          activePanel === 'maintenance' ||
+          activePanel === 'security') && (
           <AdminOperationsPanel
             subjectOfferings={subjectOfferings}
             expiredSessionsCount={expiredSessionsCount}

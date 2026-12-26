@@ -5,14 +5,15 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getServerEnv } from '@/lib/env.server';
 import { verifyAdminPass } from '@/lib/security/admin-pass';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getClientIp } from '@/lib/security/client-ip';
+import type { User } from '@supabase/supabase-js';
 
 const adminLoginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(256),
 });
 
 export async function POST(request: Request) {
-  const ip =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+  const ip = getClientIp(request);
 
   const rl = await checkRateLimit({
     key: `admin_login:${ip}`,
@@ -21,6 +22,16 @@ export async function POST(request: Request) {
   });
 
   if (!rl.allowed) {
+    try {
+      const admin = createAdminClient();
+      await admin.from('audit_logs').insert({
+        action: 'superuser_admin_login_blocked',
+        entity_type: 'security',
+        metadata: { ip },
+      });
+    } catch {
+      // Do not block rate-limit response on audit write error
+    }
     return NextResponse.json(
       { error: 'Too many login attempts. Try again in 15 minutes.' },
       { status: 429 }
@@ -51,6 +62,16 @@ export async function POST(request: Request) {
   }
 
   if (!verifyAdminPass(parsed.data.password, ADMINPASS)) {
+    try {
+      const admin = createAdminClient();
+      await admin.from('audit_logs').insert({
+        action: 'superuser_admin_login_failed',
+        entity_type: 'security',
+        metadata: { ip },
+      });
+    } catch {
+      // Ignore audit write failure on invalid password
+    }
     return NextResponse.json(
       { error: 'Invalid password' },
       { status: 401 }
@@ -59,20 +80,31 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
-  // Find or create the superuser auth account
-  const { data: usersPage, error: listError } =
-    await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+  // Find or create the superuser auth account (paginate in case >200 users exist)
+  let adminUser: User | undefined;
+  for (let page = 1; page <= 10; page += 1) {
+    const { data: usersPage, error: listError } =
+      await admin.auth.admin.listUsers({ page, perPage: 200 });
 
-  if (listError) {
-    return NextResponse.json(
-      { error: 'Failed to query auth users' },
-      { status: 500 }
+    if (listError) {
+      return NextResponse.json(
+        { error: 'Failed to query auth users' },
+        { status: 500 }
+      );
+    }
+
+    adminUser = usersPage.users.find(
+      (u) => u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
     );
+    if (adminUser || usersPage.users.length < 200) break;
   }
 
-  let adminUser = usersPage.users.find(
-    (u) => u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-  );
+  if (adminUser?.banned_until && new Date(adminUser.banned_until) > new Date()) {
+    return NextResponse.json(
+      { error: 'This account is currently suspended.' },
+      { status: 403 }
+    );
+  }
 
   if (!adminUser) {
     const { data: created, error: createError } =

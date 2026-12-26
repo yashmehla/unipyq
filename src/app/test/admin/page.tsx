@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireAdminConsole } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getPlatformControlsFresh, getInstitutionLogosFresh } from '@/lib/platform-settings';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
 import type {
   Institute,
@@ -154,6 +155,8 @@ export default async function AdminPage() {
     { count: openReportsCount },
     { count: activeCrCount },
     { count: expiredSessionsCount },
+    platformControls,
+    institutionLogos,
   ] = await Promise.all([
     settingsQuery,
     rolesQuery,
@@ -174,6 +177,8 @@ export default async function AdminPage() {
     openReportsQuery,
     crCountQuery,
     expiredSessionsQuery,
+    isSuperAdmin ? getPlatformControlsFresh() : Promise.resolve(undefined),
+    isSuperAdmin ? getInstitutionLogosFresh() : Promise.resolve({}),
   ]);
 
   const queryError = [
@@ -248,7 +253,7 @@ export default async function AdminPage() {
             >
               Moderation Queue
             </Link>
-            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-100">
+            <span className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-100">
               {isSuperAdmin ? 'Superadmin' : 'Institute admin'}
             </span>
           </div>
@@ -265,12 +270,15 @@ export default async function AdminPage() {
             {approvedResourcesCount ?? 0}
           </p>
         </div>
-        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+        <Link
+          href="/test/moderation"
+          className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-amber-400"
+        >
           <p className="text-xs font-medium text-neutral-500">Pending Review</p>
           <p className="mt-1 text-2xl font-semibold text-amber-700">
             {pendingResourcesCount ?? 0}
           </p>
-        </div>
+        </Link>
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <p className="text-xs font-medium text-neutral-500">Active CRs</p>
           <p className="mt-1 text-2xl font-semibold text-neutral-900">
@@ -309,6 +317,8 @@ export default async function AdminPage() {
           semesters={semestersData}
           subjectOfferings={subjectOfferings}
           expiredSessionsCount={expiredSessionsCount ?? 0}
+          platformControls={platformControls}
+          institutionLogos={institutionLogos}
         />
       </div>
     </main>

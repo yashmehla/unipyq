@@ -6,6 +6,8 @@ import { presignUploadSchema } from '@/features/resources/schemas';
 import { getStorageProvider } from '@/features/storage';
 import { generateRandomStorageKey } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getPlatformControlsFresh } from '@/lib/platform-settings';
+import { hasAdminRole } from '@/features/auth/permissions';
 import type { UserRoleRow } from '@/types/database';
 
 export async function POST(request: Request) {
@@ -67,7 +69,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid semester' }, { status: 400 });
   }
 
-  const allowed = canUploadToScope((roles as UserRoleRow[] | null) ?? [], {
+  const userRoles = (roles as UserRoleRow[] | null) ?? [];
+  const controls = await getPlatformControlsFresh();
+  if (
+    (controls.uploads_paused || controls.maintenance_mode) &&
+    !hasAdminRole(userRoles)
+  ) {
+    return NextResponse.json(
+      { error: 'Uploads are temporarily paused by platform administrators.' },
+      { status: 503 }
+    );
+  }
+
+  const allowed = canUploadToScope(userRoles, {
     instituteId: offering.institute_id as string | null,
     programmeId: offering.programme_id as string,
     semesterNumber,

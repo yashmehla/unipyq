@@ -34,19 +34,30 @@ export function SiteFooter() {
               <span>Free student community archive</span>
             </div>
             <span className="hidden text-neutral-300 sm:inline">|</span>
-            <a
-              href="https://thecodelabs.org"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-fit items-center gap-1.5 text-neutral-600 transition hover:text-neutral-900"
-            >
+            <div className="inline-flex w-fit items-center gap-1.5 text-neutral-600">
               <span>Built by</span>
-              <img
-                src="https://thecodelabs.org/assets/logo-barcode.png"
-                alt="CodeLABS"
-                className="h-3.5 w-auto object-contain opacity-90"
-              />
-            </a>
+              <a
+                href="https://mxhl.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-neutral-800 underline decoration-neutral-300 underline-offset-2 transition hover:text-neutral-950"
+              >
+                Yash Mehla
+              </a>
+              <span className="text-neutral-300">&middot;</span>
+              <a
+                href="https://thecodelabs.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center transition hover:opacity-80"
+              >
+                <img
+                  src="https://thecodelabs.org/assets/logo-barcode.png"
+                  alt="CodeLABS"
+                  className="h-3.5 w-auto object-contain opacity-90"
+                />
+              </a>
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">

@@ -154,7 +154,7 @@ export default async function StudentDashboardPage() {
     const solvedCount = studyItems.filter((r) => solvedIds.has(r.id)).length;
     const href =
       univSlug && instSlug && progSlug && profile?.current_semester
-        ? `/test/browse/${univSlug}/${instSlug}/${progSlug}/sem-${profile.current_semester}/${sub.slug}?sem=${sub.semester_id}`
+        ? `/test/browse/${univSlug}/${instSlug}/${progSlug}/sem-${profile.current_semester}--${sub.semester_id}/${sub.slug}`
         : `/test/search?q=${encodeURIComponent(sub.subject_code)}`;
 
     return {
@@ -242,7 +242,7 @@ export default async function StudentDashboardPage() {
         <AccountControls />
       </div>
 
-      {!profile && (
+      {!profile && !hasAdminConsole && !isMod && (
         <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           You haven&apos;t set your university/course yet.{' '}
           <Link href="/test/onboarding" className="font-semibold underline">

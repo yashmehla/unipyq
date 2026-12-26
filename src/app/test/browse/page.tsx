@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { ArrowRight, Building2 } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getUniversities } from '@/features/catalogue/queries';
+import { getInstitutionLogos } from '@/lib/platform-settings';
 
 export const revalidate = 120;
 
@@ -12,7 +13,10 @@ export const metadata: Metadata = {
 };
 
 export default async function BrowseUniversitiesPage() {
-  const universities = await getUniversities();
+  const [universities, institutionLogos] = await Promise.all([
+    getUniversities(),
+    getInstitutionLogos(),
+  ]);
 
   return (
     <main className="animate-page-in mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -41,7 +45,16 @@ export default async function BrowseUniversitiesPage() {
             >
               <div>
                 <div className="flex items-center justify-between">
-                  <Building2 className="h-5 w-5 text-emerald-600" />
+                  {institutionLogos[u.id] ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={institutionLogos[u.id]}
+                      alt={`${u.short_name} logo`}
+                      className="h-8 w-8 rounded-md object-contain bg-white p-0.5 border border-neutral-200"
+                    />
+                  ) : (
+                    <Building2 className="h-5 w-5 text-emerald-600" />
+                  )}
                   <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
                     {u.short_name}
                   </span>
@@ -62,6 +75,16 @@ export default async function BrowseUniversitiesPage() {
           ))}
         </div>
       )}
+
+      <div className="mt-8 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs text-neutral-600 flex flex-wrap items-center justify-between gap-2">
+        <span>Don&apos;t see your college or institute in the catalogue yet?</span>
+        <Link
+          href="/test/onboarding/institute"
+          className="font-medium text-emerald-700 hover:underline"
+        >
+          Request institute onboarding &rarr;
+        </Link>
+      </div>
     </main>
   );
 }

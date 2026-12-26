@@ -2,13 +2,17 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Search } from 'lucide-react';
 import { getUniversities } from '@/features/catalogue/queries';
+import { getInstitutionLogos } from '@/lib/platform-settings';
 import { LoggedInHomeSection } from '@/features/student/components/LoggedInHomeSection';
 import { HeroAuthButton } from '@/features/student/components/HeroAuthButton';
 
 export const revalidate = 120;
 
 export default async function HomePage() {
-  const universities = await getUniversities();
+  const [universities, institutionLogos] = await Promise.all([
+    getUniversities(),
+    getInstitutionLogos(),
+  ]);
 
   return (
     <main className="animate-page-in">
@@ -104,9 +108,19 @@ export default async function HomePage() {
                   className="group rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                      {u.short_name}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {institutionLogos[u.id] && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={institutionLogos[u.id]}
+                          alt={`${u.short_name} logo`}
+                          className="h-7 w-7 rounded object-contain bg-white p-0.5 border border-neutral-200"
+                        />
+                      )}
+                      <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                        {u.short_name}
+                      </span>
+                    </div>
                     <ArrowRight className="h-4 w-4 text-neutral-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-600" />
                   </div>
                   <h3 className="mt-2.5 font-medium text-neutral-900">

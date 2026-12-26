@@ -37,7 +37,7 @@ function parseSemesterSlug(semesterSlug: string): {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { universitySlug, programmeSlug, semesterSlug } = await params;
-  const semNum = parseSemesterNumber(semesterSlug);
+  const { semNum } = parseSemesterSlug(semesterSlug);
   const university = await getUniversityBySlug(universitySlug);
   const programme = university
     ? await getProgrammeBySlug(university.id, programmeSlug)

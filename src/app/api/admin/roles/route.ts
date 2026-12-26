@@ -24,6 +24,11 @@ const revokeRoleSchema = z.object({
   role_id: z.string().uuid(),
 });
 
+const updateRoleExpirySchema = z.object({
+  role_id: z.string().uuid(),
+  valid_until: z.string().nullable(),
+});
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -32,7 +37,8 @@ export async function POST(request: Request) {
 
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { data: roles, error: roleLookupError } = await supabase
+  const admin = createAdminClient();
+  const { data: roles, error: roleLookupError } = await admin
     .from('user_roles')
     .select('*')
     .eq('user_id', user.id);
@@ -67,7 +73,6 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const admin = createAdminClient();
   const isAdminAppointment = d.role === 'admin';
   if (
     (!isSuperAdmin &&
@@ -139,6 +144,32 @@ export async function POST(request: Request) {
     }
   }
 
+  // Prevent duplicate active identical role assignment
+  let dupQuery = admin
+    .from('user_roles')
+    .select('id')
+    .eq('user_id', d.user_id)
+    .eq('role', d.role)
+    .eq('is_active', true);
+  dupQuery = d.institute_id
+    ? dupQuery.eq('institute_id', d.institute_id)
+    : dupQuery.is('institute_id', null);
+  dupQuery = d.programme_id
+    ? dupQuery.eq('programme_id', d.programme_id)
+    : dupQuery.is('programme_id', null);
+  dupQuery =
+    d.role === 'cr' && d.semester_number
+      ? dupQuery.eq('semester_number', d.semester_number)
+      : dupQuery.is('semester_number', null);
+
+  const { data: existingDup } = await dupQuery.maybeSingle();
+  if (existingDup) {
+    return NextResponse.json(
+      { error: 'This user already has an identical active role assignment.' },
+      { status: 409 }
+    );
+  }
+
   const { error } = await admin.from('user_roles').insert({
     user_id: d.user_id,
     role: d.role,
@@ -187,7 +218,8 @@ export async function PATCH(request: Request) {
 
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { data: roles, error: roleLookupError } = await supabase
+  const admin = createAdminClient();
+  const { data: roles, error: roleLookupError } = await admin
     .from('user_roles')
     .select('*')
     .eq('user_id', user.id);
@@ -218,7 +250,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Invalid role_id' }, { status: 400 });
   }
 
-  const admin = createAdminClient();
   const { data: targetRole, error: targetLookupError } = await admin
     .from('user_roles')
     .select('*')
@@ -289,6 +320,11 @@ export async function PATCH(request: Request) {
     action: 'role_revoked',
     entity_type: 'user_role',
     entity_id: parsed.data.role_id,
+    metadata: {
+      target_user_id: targetRole.user_id,
+      role: targetRole.role,
+      institute_id: targetRole.institute_id ?? null,
+    },
   });
 
   if (auditError) {
@@ -297,6 +333,60 @@ export async function PATCH(request: Request) {
       { status: 500 }
     );
   }
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function PUT(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const admin = createAdminClient();
+  const { data: roles, error: roleLookupError } = await admin
+    .from('user_roles')
+    .select('*')
+    .eq('user_id', user.id);
+
+  if (roleLookupError) {
+    return NextResponse.json({ error: 'Could not verify permissions' }, { status: 500 });
+  }
+
+  if (!hasAdminRole((roles as UserRoleRow[] | null) ?? [])) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  const parsed = updateRoleExpirySchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
+  }
+
+  const { error } = await admin
+    .from('user_roles')
+    .update({ valid_until: parsed.data.valid_until || null })
+    .eq('id', parsed.data.role_id);
+
+  if (error) {
+    return NextResponse.json({ error: 'Failed to update role expiry' }, { status: 500 });
+  }
+
+  await admin.from('audit_logs').insert({
+    actor_user_id: user.id,
+    action: 'role_expiry_updated',
+    entity_type: 'user_role',
+    entity_id: parsed.data.role_id,
+    metadata: { valid_until: parsed.data.valid_until || null },
+  });
 
   return NextResponse.json({ ok: true });
 }

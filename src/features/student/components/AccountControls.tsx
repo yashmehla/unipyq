@@ -11,6 +11,7 @@ export function AccountControls() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showDangerZone, setShowDangerZone] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   async function handleSignOut() {
@@ -26,10 +27,15 @@ export function AccountControls() {
   }
 
   async function handleDeleteAccount() {
-    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    if (deleteConfirmText.trim() !== 'I confirm') return;
     setDeleting(true);
+    setDeleteError(null);
     try {
-      const res = await fetch('/api/account/delete', { method: 'POST' });
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmation: deleteConfirmText.trim() }),
+      });
       if (res.ok) {
         try {
           window.sessionStorage.removeItem('unipyq_nav_auth');
@@ -38,6 +44,9 @@ export function AccountControls() {
         }
         router.push('/test');
         router.refresh();
+      } else {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        setDeleteError(json.error ?? 'Could not delete account.');
       }
     } finally {
       setDeleting(false);
@@ -102,35 +111,43 @@ export function AccountControls() {
                 Delete Account
               </button>
             ) : (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3">
-                <p className="font-semibold text-red-900">Danger Zone</p>
-                <p className="mt-1 text-red-800">
-                  Permanently delete your profile, bookmarks, and study progress. Type{' '}
-                  <strong>DELETE</strong> below to confirm.
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3.5">
+                <p className="font-semibold text-red-900">
+                  Permanent Data Deletion Warning
                 </p>
+                <p className="mt-1 leading-relaxed text-red-800">
+                  This will permanently wipe all of your data, including your
+                  account, academic profile, bookmarks, and study progress. This
+                  action cannot be undone. Type <strong>I confirm</strong> below
+                  to enable deletion.
+                </p>
+                {deleteError && (
+                  <p className="mt-2 font-medium text-red-900">{deleteError}</p>
+                )}
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder="Type DELETE"
-                    className="w-36 rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900"
+                    placeholder="Type I confirm"
+                    className="w-40 rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900"
                   />
                   <button
                     type="button"
                     disabled={
-                      deleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'
+                      deleting || deleteConfirmText.trim() !== 'I confirm'
                     }
                     onClick={handleDeleteAccount}
                     className="rounded-lg bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {deleting ? 'Deleting...' : 'Delete Account'}
+                    {deleting ? 'Deleting...' : 'Delete All My Data'}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setShowDangerZone(false);
                       setDeleteConfirmText('');
+                      setDeleteError(null);
                     }}
                     className="rounded-lg px-2.5 py-1.5 text-neutral-700 hover:bg-white"
                   >

@@ -7,6 +7,7 @@ import {
   hasAdminConsoleRole,
   hasAdminRole,
 } from '@/features/auth/permissions';
+import { sanitizeLogoUrl, setInstitutionLogo } from '@/lib/platform-settings';
 import type { UserRoleRow } from '@/types/database';
 
 const slugRegex = /^[a-z0-9-]+$/;
@@ -19,6 +20,7 @@ const cataloguePayloadSchema = z.discriminatedUnion('kind', [
     slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
     city: z.string().trim().max(80).optional(),
     state: z.string().trim().max(80).optional(),
+    logo_url: z.string().trim().max(500).optional().nullable(),
   }),
   z.object({
     kind: z.literal('institute'),
@@ -27,6 +29,7 @@ const cataloguePayloadSchema = z.discriminatedUnion('kind', [
     short_name: z.string().trim().min(1).max(32),
     slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
     city: z.string().trim().max(80).optional(),
+    logo_url: z.string().trim().max(500).optional().nullable(),
   }),
   z.object({
     kind: z.literal('programme'),
@@ -73,6 +76,7 @@ const catalogueUpdateSchema = z.discriminatedUnion('kind', [
     city: z.string().trim().max(80).nullable(),
     state: z.string().trim().max(80).nullable(),
     is_active: z.boolean(),
+    logo_url: z.string().trim().max(500).optional().nullable(),
   }),
   z.object({
     kind: z.literal('institute'),
@@ -82,6 +86,7 @@ const catalogueUpdateSchema = z.discriminatedUnion('kind', [
     slug: z.string().trim().regex(slugRegex, 'Lowercase letters, numbers, hyphens only'),
     city: z.string().trim().max(80).nullable(),
     is_active: z.boolean(),
+    logo_url: z.string().trim().max(500).optional().nullable(),
   }),
   z.object({
     kind: z.literal('subject_offering'),
@@ -224,6 +229,12 @@ export async function POST(request: Request) {
   let createdId: string | null = null;
 
   if (d.kind === 'university') {
+    if (d.logo_url && !sanitizeLogoUrl(d.logo_url)) {
+      return NextResponse.json(
+        { error: 'Logo URL must be a valid https:// link or / relative path' },
+        { status: 400 }
+      );
+    }
     const res = await admin
       .from('universities')
       .insert({
@@ -238,6 +249,12 @@ export async function POST(request: Request) {
     insertError = res.error;
     createdId = (res.data?.id as string | undefined) ?? null;
   } else if (d.kind === 'institute') {
+    if (d.logo_url && !sanitizeLogoUrl(d.logo_url)) {
+      return NextResponse.json(
+        { error: 'Logo URL must be a valid https:// link or / relative path' },
+        { status: 400 }
+      );
+    }
     const res = await admin
       .from('institutes')
       .insert({
@@ -420,6 +437,15 @@ export async function POST(request: Request) {
     );
   }
 
+  if (
+    isSuperAdmin &&
+    createdId &&
+    (d.kind === 'university' || d.kind === 'institute') &&
+    d.logo_url !== undefined
+  ) {
+    await setInstitutionLogo(createdId, sanitizeLogoUrl(d.logo_url), user.id);
+  }
+
   const { error: auditError } = await admin.from('audit_logs').insert({
     actor_user_id: user.id,
     action: `catalogue_create_${d.kind}`,
@@ -457,7 +483,25 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { kind, id, ...values } = parsed.data;
+  const rawPayload = parsed.data as Record<string, unknown>;
+  const hasLogoField = Object.prototype.hasOwnProperty.call(rawPayload, 'logo_url');
+  const rawLogoUrl = hasLogoField ? (rawPayload.logo_url as string | null | undefined) : undefined;
+  if (hasLogoField && !isSuperAdmin) {
+    return NextResponse.json(
+      { error: 'Only Superadmins may update institution logos' },
+      { status: 403 }
+    );
+  }
+  if (rawLogoUrl && !sanitizeLogoUrl(rawLogoUrl)) {
+    return NextResponse.json(
+      { error: 'Logo URL must be a valid https:// link or / relative path' },
+      { status: 400 }
+    );
+  }
+
+  const { kind, id, logo_url: _omitLogo, ...values } = parsed.data as typeof parsed.data & {
+    logo_url?: string | null;
+  };
   const table =
     kind === 'university'
       ? 'universities'
@@ -589,6 +633,14 @@ export async function PATCH(request: Request) {
   }
   if (!updated) {
     return NextResponse.json({ error: 'Catalogue item not found' }, { status: 404 });
+  }
+
+  if (
+    isSuperAdmin &&
+    hasLogoField &&
+    (kind === 'university' || kind === 'institute')
+  ) {
+    await setInstitutionLogo(id, sanitizeLogoUrl(rawLogoUrl), user.id);
   }
 
   if (

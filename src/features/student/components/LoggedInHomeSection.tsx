@@ -14,8 +14,16 @@ interface HomeSubject {
 interface HomeData {
   signedIn: boolean;
   needsOnboarding?: boolean;
+  isSuperAdmin?: boolean;
+  hasAdminConsole?: boolean;
+  isMod?: boolean;
   fullName?: string | null;
   semesterNumber?: number | null;
+  semesterUpgradePrompt?: {
+    cycle: string;
+    currentSemester: number;
+    nextSemester: number;
+  } | null;
   browseSemesterHref?: string | null;
   subjects?: HomeSubject[];
 }
@@ -32,6 +40,42 @@ export function LoggedInHomeSection() {
   const [data, setData] = useState<HomeData | null>(null);
   const [recentReads, setRecentReads] = useState<RecentRead[]>([]);
   const [pinnedSubjectIds, setPinnedSubjectIds] = useState<string[]>([]);
+  const [upgradeBusy, setUpgradeBusy] = useState(false);
+  const [dismissedCycle, setDismissedCycle] = useState<string | null>(null);
+
+  async function refreshHomeData() {
+    try {
+      const res = await fetch('/api/student/home', { credentials: 'same-origin' });
+      if (res.ok) {
+        const json = (await res.json()) as HomeData;
+        if (json.signedIn) setData(json);
+      }
+    } catch {
+      // Ignore refresh error
+    }
+  }
+
+  async function handleSemesterUpgrade(decision: 'yes' | 'no', cycle: string) {
+    setUpgradeBusy(true);
+    try {
+      const res = await fetch('/api/student/semester-upgrade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, cycle }),
+      });
+      if (res.ok) {
+        try {
+          window.localStorage.setItem('unipyq_sem_prompt_cycle', cycle);
+        } catch {
+          // Ignore storage error
+        }
+        setDismissedCycle(cycle);
+        await refreshHomeData();
+      }
+    } finally {
+      setUpgradeBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +97,8 @@ export function LoggedInHomeSection() {
       if (pinnedRaw) {
         setPinnedSubjectIds(JSON.parse(pinnedRaw) as string[]);
       }
+      const savedCycle = window.localStorage.getItem('unipyq_sem_prompt_cycle');
+      if (savedCycle) setDismissedCycle(savedCycle);
     } catch {
       // Ignore storage errors
     }
@@ -80,6 +126,23 @@ export function LoggedInHomeSection() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {data.hasAdminConsole && (
+              <Link
+                href="/test/admin"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+              >
+                Admin Console
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+            {data.isMod && (
+              <Link
+                href="/test/moderation"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+              >
+                Moderation Queue
+              </Link>
+            )}
             {data.browseSemesterHref && (
               <Link
                 href={data.browseSemesterHref}
@@ -97,6 +160,40 @@ export function LoggedInHomeSection() {
             </Link>
           </div>
         </div>
+
+        {data.semesterUpgradePrompt &&
+          dismissedCycle !== data.semesterUpgradePrompt.cycle && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950">
+              <p>
+                New semester cycle started. Move from{' '}
+                <strong>Semester {data.semesterUpgradePrompt.currentSemester}</strong>{' '}
+                to{' '}
+                <strong>Semester {data.semesterUpgradePrompt.nextSemester}</strong>?
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={upgradeBusy}
+                  onClick={() =>
+                    handleSemesterUpgrade('yes', data.semesterUpgradePrompt!.cycle)
+                  }
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Yes, move to Sem {data.semesterUpgradePrompt.nextSemester}
+                </button>
+                <button
+                  type="button"
+                  disabled={upgradeBusy}
+                  onClick={() =>
+                    handleSemesterUpgrade('no', data.semesterUpgradePrompt!.cycle)
+                  }
+                  className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  No, stay in Sem {data.semesterUpgradePrompt.currentSemester}
+                </button>
+              </div>
+            </div>
+          )}
 
         {data.needsOnboarding ? (
           <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">

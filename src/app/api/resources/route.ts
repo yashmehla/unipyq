@@ -17,6 +17,8 @@ import {
 import { getStorageProvider } from '@/features/storage';
 import { isPdfMagicBytes } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { getPlatformControlsFresh } from '@/lib/platform-settings';
+import { hasAdminRole } from '@/features/auth/permissions';
 import type {
   ResourceStatus,
   StorageProviderName,
@@ -87,6 +89,17 @@ export async function POST(request: Request) {
   }
 
   const roles = (rolesData as UserRoleRow[] | null) ?? [];
+  const controls = await getPlatformControlsFresh();
+  if (
+    (controls.uploads_paused || controls.maintenance_mode) &&
+    !hasAdminRole(roles)
+  ) {
+    return NextResponse.json(
+      { error: 'Uploads are temporarily paused by platform administrators.' },
+      { status: 503 }
+    );
+  }
+
   const allowed = canUploadToScope(roles, {
     instituteId: offering.institute_id as string | null,
     programmeId: offering.programme_id as string,

@@ -3,15 +3,20 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
+  Ban,
+  CheckCircle2,
   Download,
   ExternalLink,
   GitMerge,
+  KeyRound,
   Search,
+  ShieldAlert,
   Trash2,
   UserPlus,
   Users,
   FileSearch,
   ScrollText,
+  XCircle,
 } from 'lucide-react';
 
 interface OfferingSummary {
@@ -27,8 +32,12 @@ interface OfferingSummary {
 interface AdminUserRow {
   id: string;
   email: string;
+  full_name?: string | null;
   created_at: string;
   last_sign_in_at: string | null;
+  email_confirmed?: boolean;
+  banned_until?: string | null;
+  roles?: string[];
 }
 
 interface AuditLogRow {
@@ -52,7 +61,45 @@ interface ResourceSearchRow {
   created_at: string;
 }
 
-export type OpTab = 'users' | 'resources' | 'audit' | 'maintenance';
+export type OpTab = 'users' | 'resources' | 'audit' | 'maintenance' | 'security';
+
+interface RateLimitRow {
+  key: string;
+  window_start: string;
+  count: number;
+}
+
+interface SecurityReportRow {
+  id: string;
+  resource_id: string;
+  reason: string;
+  details: string;
+  reporter_contact_email: string | null;
+  status: string;
+  created_at: string;
+  resource: {
+    id: string;
+    title: string;
+    subject_code: string;
+    status: string;
+  } | null;
+}
+
+interface InstituteRequestRow {
+  id: string;
+  created_at: string;
+  metadata: {
+    university_id?: string | null;
+    university_name?: string | null;
+    institute_name?: string;
+    short_name?: string;
+    city?: string | null;
+    requester_name?: string;
+    requester_email?: string;
+    designation?: string;
+    notes?: string | null;
+  } | null;
+}
 
 interface AdminOperationsPanelProps {
   subjectOfferings: OfferingSummary[];
@@ -81,6 +128,20 @@ export function AdminOperationsPanel({
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
+  const [recoveryLink, setRecoveryLink] = useState<{
+    email: string;
+    url: string;
+  } | null>(null);
+
+  // Security telemetry state
+  const [securityEvents, setSecurityEvents] = useState<AuditLogRow[]>([]);
+  const [rateLimits, setRateLimits] = useState<RateLimitRow[]>([]);
+  const [openReports, setOpenReports] = useState<SecurityReportRow[]>([]);
+  const [instituteRequests, setInstituteRequests] = useState<
+    InstituteRequestRow[]
+  >([]);
+  const [securityLoaded, setSecurityLoaded] = useState(false);
+  const [securityBusy, setSecurityBusy] = useState(false);
 
   // Resources search state
   const [resQuery, setResQuery] = useState('');
@@ -195,6 +256,366 @@ export function AdminOperationsPanel({
       setFeedback({ message: 'Network error while deleting user', isError: true });
     } finally {
       setUserBusy(false);
+    }
+  }
+
+  async function handleUserAction(
+    userId: string,
+    email: string,
+    action: 'ban' | 'unban' | 'confirm_email' | 'generate_recovery',
+    duration?: '24h' | '7d' | '30d' | '876000h'
+  ) {
+    let reason: string | undefined;
+    if (action === 'ban') {
+      const input = window.prompt(
+        `Suspend ${email} for ${duration}? Enter reason (optional):`
+      );
+      if (input === null) return;
+      reason = input.trim() || undefined;
+    }
+
+    setUserBusy(true);
+    setFeedback(null);
+    setRecoveryLink(null);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          user_id: userId,
+          duration,
+          reason,
+        }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        recovery_link?: string;
+      };
+      if (!res.ok) {
+        setFeedback({ message: json.error ?? 'User action failed', isError: true });
+      } else if (action === 'generate_recovery' && json.recovery_link) {
+        setRecoveryLink({ email, url: json.recovery_link });
+        setFeedback({
+          message: `Generated one-time recovery link for ${email}.`,
+          isError: false,
+        });
+      } else {
+        setFeedback({
+          message:
+            action === 'ban'
+              ? `Suspended ${email} (${duration}).`
+              : action === 'unban'
+                ? `Lifted suspension for ${email}.`
+                : `Confirmed email for ${email}.`,
+          isError: false,
+        });
+        await searchUsers(userPage);
+      }
+    } catch {
+      setFeedback({ message: 'Network error during user action', isError: true });
+    } finally {
+      setUserBusy(false);
+    }
+  }
+
+  async function handleResourceAction(
+    resourceId: string,
+    title: string,
+    action: 'approve' | 'remove' | 'restore' | 'delete'
+  ) {
+    let reason: string | undefined;
+    if (action === 'remove') {
+      const input = window.prompt(`Remove "${title}"? Enter removal reason:`);
+      if (input === null) return;
+      reason = input.trim() || 'Removed by Superadmin';
+    } else if (action === 'delete') {
+      if (
+        !window.confirm(
+          `Permanently delete "${title}" and its stored file? This cannot be undone.`
+        )
+      ) {
+        return;
+      }
+    }
+
+    setResBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/resources', {
+        method: action === 'delete' ? 'DELETE' : 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          action === 'delete'
+            ? { id: resourceId }
+            : { id: resourceId, action, reason }
+        ),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Resource action failed',
+          isError: true,
+        });
+      } else {
+        setFeedback({
+          message: `Resource "${title}" updated (${action}).`,
+          isError: false,
+        });
+        await searchResources(resPage);
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error updating resource',
+        isError: true,
+      });
+    } finally {
+      setResBusy(false);
+    }
+  }
+
+  async function loadSecurityTelemetry() {
+    setSecurityBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/security');
+      const json = (await res.json()) as {
+        securityEvents?: AuditLogRow[];
+        rateLimits?: RateLimitRow[];
+        openReports?: SecurityReportRow[];
+        instituteRequests?: InstituteRequestRow[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Could not load security telemetry',
+          isError: true,
+        });
+      } else {
+        setSecurityEvents(json.securityEvents ?? []);
+        setRateLimits(json.rateLimits ?? []);
+        setOpenReports(json.openReports ?? []);
+        setInstituteRequests(json.instituteRequests ?? []);
+        setSecurityLoaded(true);
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error loading security telemetry',
+        isError: true,
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function handleInstituteRequest(
+    requestId: string,
+    decision: 'approve' | 'dismiss'
+  ) {
+    setSecurityBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'handle_institute_request',
+          request_id: requestId,
+          decision,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Could not process institute request',
+          isError: true,
+        });
+      } else {
+        setFeedback({
+          message:
+            decision === 'approve'
+              ? 'Institute created and request approved.'
+              : 'Institute request dismissed.',
+          isError: false,
+        });
+        await loadSecurityTelemetry();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error handling institute request',
+        isError: true,
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function purgeRateLimits() {
+    setSecurityBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'purge_rate_limits' }),
+      });
+      const json = (await res.json()) as {
+        purgedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Failed to purge rate limits',
+          isError: true,
+        });
+      } else {
+        setFeedback({
+          message: `Purged ${json.purgedCount ?? 0} expired rate limit records.`,
+          isError: false,
+        });
+        await loadSecurityTelemetry();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error purging rate limits',
+        isError: true,
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function handleInstituteRequest(
+    requestId: string,
+    decision: 'approve' | 'dismiss'
+  ) {
+    setSecurityBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'handle_institute_request',
+          request_id: requestId,
+          decision,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Could not process institute request',
+          isError: true,
+        });
+      } else {
+        setFeedback({
+          message:
+            decision === 'approve'
+              ? 'Institute created and request approved.'
+              : 'Institute request dismissed.',
+          isError: false,
+        });
+        await loadSecurityTelemetry();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error handling institute request',
+        isError: true,
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function resolveReport(
+    reportId: string,
+    status: 'resolved' | 'dismissed',
+    removeResource: boolean
+  ) {
+    let notes: string | undefined;
+    if (removeResource) {
+      const input = window.prompt('Enter takedown reason for this reported resource:');
+      if (input === null) return;
+      notes = input.trim() || 'Removed due to user report';
+    }
+    setSecurityBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'resolve_report',
+          report_id: reportId,
+          status,
+          remove_resource: removeResource,
+          notes,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Could not update report',
+          isError: true,
+        });
+      } else {
+        setFeedback({
+          message: removeResource
+            ? 'Report resolved and resource removed.'
+            : `Report marked as ${status}.`,
+          isError: false,
+        });
+        await loadSecurityTelemetry();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error resolving report',
+        isError: true,
+      });
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function handleInstituteRequest(
+    requestId: string,
+    decision: 'approve' | 'dismiss'
+  ) {
+    setSecurityBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'handle_institute_request',
+          request_id: requestId,
+          decision,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Could not process institute request',
+          isError: true,
+        });
+      } else {
+        setFeedback({
+          message:
+            decision === 'approve'
+              ? 'Institute created and request approved.'
+              : 'Institute request dismissed.',
+          isError: false,
+        });
+        await loadSecurityTelemetry();
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error handling institute request',
+        isError: true,
+      });
+    } finally {
+      setSecurityBusy(false);
     }
   }
 
@@ -347,6 +768,10 @@ export function AdminOperationsPanel({
       title: 'Cleanup & Subject Merging',
       subtitle: 'Clean expired upload sessions and merge equivalent subject offerings.',
     },
+    security: {
+      title: 'Security Telemetry & Open Reports',
+      subtitle: 'Monitor failed admin logins, active rate limits, and resolve user reports.',
+    },
   };
 
   return (
@@ -370,6 +795,7 @@ export function AdminOperationsPanel({
             ['resources', 'Resource Search', FileSearch],
             ['audit', 'Audit Logs', ScrollText],
             ['maintenance', 'Cleanup & Merge', GitMerge],
+            ['security', 'Security & Reports', ShieldAlert],
           ] as const).map(([id, label, Icon]) => (
             <button
               key={id}
@@ -468,15 +894,38 @@ export function AdminOperationsPanel({
               </button>
             </div>
 
+            {recoveryLink && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="font-semibold">
+                  One-time password recovery link for {recoveryLink.email}:
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={recoveryLink.url}
+                    className="min-w-0 flex-1 rounded border border-amber-300 bg-white px-2 py-1 font-mono text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(recoveryLink.url)}
+                    className="rounded border border-amber-300 bg-white px-2 py-1 font-medium hover:bg-amber-100"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+            )}
+
             {usersLoaded && (
               <div className="mt-3 overflow-x-auto rounded-xl border border-neutral-200">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr>
-                      <th className="px-3 py-2 font-medium">Email</th>
-                      <th className="px-3 py-2 font-medium">User ID</th>
+                      <th className="px-3 py-2 font-medium">User</th>
+                      <th className="px-3 py-2 font-medium">Roles &amp; Status</th>
                       <th className="px-3 py-2 font-medium">Last Sign In</th>
-                      <th className="px-3 py-2 font-medium text-right">Action</th>
+                      <th className="px-3 py-2 font-medium text-right">Security Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-200">
@@ -489,11 +938,40 @@ export function AdminOperationsPanel({
                     ) : (
                       users.map((u) => (
                         <tr key={u.id}>
-                          <td className="px-3 py-2 font-medium text-neutral-900">
-                            {u.email}
+                          <td className="px-3 py-2">
+                            <div className="font-medium text-neutral-900">{u.email}</div>
+                            {u.full_name && (
+                              <div className="text-[11px] text-neutral-500">{u.full_name}</div>
+                            )}
+                            <div className="font-mono text-[10px] text-neutral-400">{u.id}</div>
                           </td>
-                          <td className="px-3 py-2 font-mono text-neutral-500">
-                            {u.id}
+                          <td className="px-3 py-2">
+                            <div className="flex flex-wrap gap-1">
+                              {u.banned_until && (
+                                <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800">
+                                  Suspended
+                                </span>
+                              )}
+                              {u.email_confirmed === false && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                  Unverified
+                                </span>
+                              )}
+                              {(u.roles ?? []).length > 0 ? (
+                                (u.roles ?? []).map((r) => (
+                                  <span
+                                    key={r}
+                                    className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800"
+                                  >
+                                    {r}
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
+                                  student
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-2 text-neutral-500">
                             {u.last_sign_in_at
@@ -501,15 +979,64 @@ export function AdminOperationsPanel({
                               : 'Never'}
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <button
-                              type="button"
-                              disabled={userBusy}
-                              onClick={() => handleDeleteUser(u.id, u.email)}
-                              className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              Delete
-                            </button>
+                            <div className="inline-flex flex-wrap justify-end gap-1">
+                              {u.email_confirmed === false && (
+                                <button
+                                  type="button"
+                                  disabled={userBusy}
+                                  onClick={() =>
+                                    handleUserAction(u.id, u.email, 'confirm_email')
+                                  }
+                                  className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Verify
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={userBusy}
+                                onClick={() =>
+                                  handleUserAction(u.id, u.email, 'generate_recovery')
+                                }
+                                title="Generate one-time password recovery link"
+                                className="inline-flex items-center gap-1 rounded border border-neutral-200 px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+                              >
+                                <KeyRound className="h-3 w-3" />
+                                Reset Link
+                              </button>
+                              {u.banned_until ? (
+                                <button
+                                  type="button"
+                                  disabled={userBusy}
+                                  onClick={() => handleUserAction(u.id, u.email, 'unban')}
+                                  className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                                >
+                                  Unban
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={userBusy}
+                                  onClick={() =>
+                                    handleUserAction(u.id, u.email, 'ban', '7d')
+                                  }
+                                  className="inline-flex items-center gap-1 rounded border border-amber-200 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                                >
+                                  <Ban className="h-3 w-3" />
+                                  Ban 7d
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={userBusy}
+                                onClick={() => handleDeleteUser(u.id, u.email)}
+                                className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Delete
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -596,7 +1123,7 @@ export function AdminOperationsPanel({
                     <th className="px-3 py-2 font-medium">Subject</th>
                     <th className="px-3 py-2 font-medium">Type</th>
                     <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium text-right">Open</th>
+                    <th className="px-3 py-2 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
@@ -624,14 +1151,57 @@ export function AdminOperationsPanel({
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <Link
-                            href={`/test/resources/${r.id}`}
-                            target="_blank"
-                            className="inline-flex items-center gap-1 text-emerald-700 hover:underline"
-                          >
-                            View
-                            <ExternalLink className="h-3 w-3" />
-                          </Link>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <Link
+                              href={`/test/resources/${r.id}`}
+                              target="_blank"
+                              className="inline-flex items-center gap-1 rounded border border-neutral-200 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-neutral-50"
+                            >
+                              View
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                            {r.status !== 'approved' && (
+                              <button
+                                type="button"
+                                disabled={resBusy}
+                                onClick={() =>
+                                  handleResourceAction(
+                                    r.id,
+                                    r.title,
+                                    r.status === 'removed' ? 'restore' : 'approve'
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-emerald-200 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                {r.status === 'removed' ? 'Restore' : 'Approve'}
+                              </button>
+                            )}
+                            {r.status !== 'removed' && (
+                              <button
+                                type="button"
+                                disabled={resBusy}
+                                onClick={() =>
+                                  handleResourceAction(r.id, r.title, 'remove')
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-amber-200 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                              >
+                                <XCircle className="h-3 w-3" />
+                                Remove
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={resBusy}
+                              onClick={() =>
+                                handleResourceAction(r.id, r.title, 'delete')
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -831,6 +1401,228 @@ export function AdminOperationsPanel({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {activeTab === 'security' && (
+        <div className="mt-5 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={securityBusy}
+              onClick={loadSecurityTelemetry}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              {securityLoaded ? 'Refresh Security Telemetry' : 'Load Security Telemetry'}
+            </button>
+            <button
+              type="button"
+              disabled={securityBusy}
+              onClick={purgeRateLimits}
+              className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              Purge Expired Rate Limits
+            </button>
+          </div>
+
+          {securityLoaded && (
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">
+                  Pending Institute Onboarding Requests ({instituteRequests.length})
+                </h3>
+                {instituteRequests.length === 0 ? (
+                  <p className="mt-2 text-xs text-neutral-500">
+                    No pending institute onboarding requests.
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {instituteRequests.map((req) => {
+                      const m = req.metadata ?? {};
+                      return (
+                        <div
+                          key={req.id}
+                          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="font-semibold text-neutral-900">
+                              {m.institute_name} ({m.short_name})
+                              {m.city ? ` · ${m.city}` : ''}
+                            </p>
+                            <p className="text-neutral-700">
+                              University: {m.university_name ?? 'Unlisted'}
+                              {!m.university_id ? ' (new university)' : ''}
+                            </p>
+                            <p className="text-neutral-600">
+                              Requested by {m.requester_name} ({m.designation}) ·{' '}
+                              {m.requester_email}
+                            </p>
+                            {m.notes && (
+                              <p className="text-neutral-500">{m.notes}</p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {m.university_id && (
+                              <button
+                                type="button"
+                                disabled={securityBusy}
+                                onClick={() =>
+                                  handleInstituteRequest(req.id, 'approve')
+                                }
+                                className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                              >
+                                Approve &amp; Create
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={securityBusy}
+                              onClick={() =>
+                                handleInstituteRequest(req.id, 'dismiss')
+                              }
+                              className="rounded border border-neutral-200 bg-white px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">
+                  Open Resource Reports ({openReports.length})
+                </h3>
+                {openReports.length === 0 ? (
+                  <p className="mt-2 text-xs text-neutral-500">No open reports.</p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {openReports.map((rep) => (
+                      <div
+                        key={rep.id}
+                        className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold uppercase text-red-800">
+                              {rep.reason}
+                            </span>
+                            <span className="font-medium text-neutral-900">
+                              {rep.resource
+                                ? `${rep.resource.subject_code}: ${rep.resource.title}`
+                                : rep.resource_id}
+                            </span>
+                          </div>
+                          <p className="text-neutral-700">{rep.details}</p>
+                          <p className="text-[11px] text-neutral-500">
+                            {new Date(rep.created_at).toLocaleString()}
+                            {rep.reporter_contact_email
+                              ? ` · Contact: ${rep.reporter_contact_email}`
+                              : ''}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Link
+                            href={`/test/resources/${rep.resource_id}`}
+                            target="_blank"
+                            className="rounded border border-neutral-200 bg-white px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-100"
+                          >
+                            Inspect
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={securityBusy}
+                            onClick={() => resolveReport(rep.id, 'dismissed', false)}
+                            className="rounded border border-neutral-200 bg-white px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
+                          >
+                            Dismiss
+                          </button>
+                          <button
+                            type="button"
+                            disabled={securityBusy}
+                            onClick={() => resolveReport(rep.id, 'resolved', true)}
+                            className="rounded border border-red-200 bg-red-50 px-2.5 py-1 font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                          >
+                            Takedown &amp; Resolve
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-900">
+                    Recent Security Events ({securityEvents.length})
+                  </h3>
+                  <div className="mt-2 max-h-80 overflow-y-auto rounded-xl border border-neutral-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-neutral-50 text-neutral-600">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Event</th>
+                          <th className="px-3 py-2 font-medium">Details</th>
+                          <th className="px-3 py-2 font-medium">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200">
+                        {securityEvents.map((ev) => (
+                          <tr key={ev.id}>
+                            <td className="px-3 py-2 font-mono font-medium text-neutral-900">
+                              {ev.action}
+                            </td>
+                            <td className="px-3 py-2 text-neutral-600">
+                              {ev.metadata ? JSON.stringify(ev.metadata) : ev.entity_type}
+                            </td>
+                            <td className="px-3 py-2 text-neutral-500">
+                              {new Date(ev.created_at).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-900">
+                    Rate Limit Buckets ({rateLimits.length})
+                  </h3>
+                  <div className="mt-2 max-h-80 overflow-y-auto rounded-xl border border-neutral-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-neutral-50 text-neutral-600">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Key</th>
+                          <th className="px-3 py-2 font-medium">Count</th>
+                          <th className="px-3 py-2 font-medium">Window Start</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200">
+                        {rateLimits.map((rl) => (
+                          <tr key={rl.key}>
+                            <td className="px-3 py-2 font-mono text-neutral-900">
+                              {rl.key}
+                            </td>
+                            <td className="px-3 py-2 font-semibold text-neutral-700">
+                              {rl.count}
+                            </td>
+                            <td className="px-3 py-2 text-neutral-500">
+                              {new Date(rl.window_start).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

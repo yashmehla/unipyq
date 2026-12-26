@@ -16,7 +16,7 @@ import {
 import {
   DEFAULT_PLATFORM_CONTROLS,
   type PlatformControls,
-} from '@/lib/platform-settings';
+} from '@/lib/platform-settings-types';
 import { InstitutionManagement } from './InstitutionManagement';
 import { AdminOperationsPanel } from './AdminOperationsPanel';
 import type {

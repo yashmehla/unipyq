@@ -546,7 +546,7 @@ export async function PATCH(request: Request) {
 
   let canonicalSubjectId: string | null = null;
   let updateCanonicalSubject = false;
-  if (kind === 'subject_offering') {
+  if (parsed.data.kind === 'subject_offering') {
     const { data: offering, error: offeringLookupError } = await admin
       .from('subject_offerings')
       .select('canonical_subject_id, institute_id, university_id, programme_id')
@@ -734,7 +734,7 @@ export async function DELETE(request: Request) {
   }
 
   let canonicalSubjectId: string | null = null;
-  if (kind === 'subject_offering') {
+  if (parsed.data.kind === 'subject_offering') {
     const { data: offering, error: offeringError } = await admin
       .from('subject_offerings')
       .select('institute_id, canonical_subject_id')
@@ -754,7 +754,7 @@ export async function DELETE(request: Request) {
   }
 
   let referenceChecks;
-  if (kind === 'subject_offering') {
+  if (parsed.data.kind === 'subject_offering') {
     referenceChecks = await Promise.all([
       admin
         .from('resources')

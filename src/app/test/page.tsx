@@ -114,7 +114,7 @@ export default async function HomePage() {
                         <img
                           src={institutionLogos[u.id]}
                           alt={`${u.short_name} logo`}
-                          className="h-7 w-7 rounded object-contain bg-white p-0.5 border border-neutral-200"
+                          className="h-9 w-auto max-w-[8rem] object-contain"
                         />
                       )}
                       <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-800">

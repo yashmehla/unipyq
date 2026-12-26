@@ -110,6 +110,46 @@ export function LoggedInHomeSection() {
 
   if (!data?.signedIn) return null;
 
+  if (data.isSuperAdmin) {
+    return (
+      <section className="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                Superadmin Access
+              </p>
+              <h2 className="mt-0.5 text-lg font-semibold text-neutral-900 sm:text-xl">
+                Welcome back, {data.fullName ?? 'Superadmin'}
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/test/admin"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+              >
+                Admin Console
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                href="/test/moderation"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+              >
+                Moderation Queue
+              </Link>
+              <Link
+                href="/test/upload"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+              >
+                Upload Material
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
       <div className="rounded-xl border border-neutral-200 bg-white p-5 sm:p-6">

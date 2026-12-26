@@ -6,7 +6,6 @@ import {
   getActiveInstituteAdminScopes,
   hasAdminConsoleRole,
   hasAdminRole,
-  isRoleActive,
 } from '@/features/auth/permissions';
 import type { UserRoleRow } from '@/types/database';
 
@@ -276,34 +275,16 @@ export async function PATCH(request: Request) {
   }
 
   if (
-    isSuperAdmin &&
     targetRole.role === 'admin' &&
     !targetRole.institute_id &&
     !targetRole.university_id &&
     !targetRole.programme_id &&
     !targetRole.semester_number
   ) {
-    const { data: superAdminRows, error: superAdminLookupError } = await admin
-      .from('user_roles')
-      .select('*')
-      .eq('role', 'admin')
-      .eq('is_active', true)
-      .is('institute_id', null)
-      .is('university_id', null)
-      .is('programme_id', null)
-      .is('semester_number', null);
-
-    if (superAdminLookupError) {
-      return NextResponse.json({ error: 'Could not verify Superadmin assignments' }, { status: 500 });
-    }
-    const activeSuperAdmins = ((superAdminRows as UserRoleRow[] | null) ?? [])
-      .filter((role) => isRoleActive(role));
-    if (activeSuperAdmins.length <= 1) {
-      return NextResponse.json(
-        { error: 'Cannot revoke the last active Superadmin' },
-        { status: 409 }
-      );
-    }
+    return NextResponse.json(
+      { error: 'Superadmin roles are protected and cannot be revoked from the console.' },
+      { status: 403 }
+    );
   }
 
   const { error: revokeError } = await admin

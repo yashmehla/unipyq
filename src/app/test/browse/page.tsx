@@ -50,7 +50,7 @@ export default async function BrowseUniversitiesPage() {
                     <img
                       src={institutionLogos[u.id]}
                       alt={`${u.short_name} logo`}
-                      className="h-8 w-8 rounded-md object-contain bg-white p-0.5 border border-neutral-200"
+                      className="h-10 w-auto max-w-[8.5rem] object-contain"
                     />
                   ) : (
                     <Building2 className="h-5 w-5 text-emerald-600" />

@@ -6,7 +6,11 @@ import { useRouter } from 'next/navigation';
 import { Download, LogOut, Settings, Trash2, UserCog } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
-export function AccountControls() {
+export function AccountControls({
+  isSuperAdmin = false,
+}: {
+  isSuperAdmin?: boolean;
+}) {
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showDangerZone, setShowDangerZone] = useState(false);
@@ -83,13 +87,15 @@ export function AccountControls() {
       {settingsOpen && (
         <div className="space-y-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/test/onboarding"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 font-medium text-neutral-800 hover:bg-neutral-100"
-            >
-              <UserCog className="h-3.5 w-3.5" />
-              Edit Profile &amp; Semester
-            </Link>
+            {!isSuperAdmin && (
+              <Link
+                href="/test/onboarding"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 font-medium text-neutral-800 hover:bg-neutral-100"
+              >
+                <UserCog className="h-3.5 w-3.5" />
+                Edit Profile &amp; Semester
+              </Link>
+            )}
 
             <a
               href="/api/account/export"
@@ -100,6 +106,7 @@ export function AccountControls() {
             </a>
           </div>
 
+          {!isSuperAdmin && (
           <div className="border-t border-neutral-200 pt-3">
             {!showDangerZone ? (
               <button
@@ -157,6 +164,7 @@ export function AccountControls() {
               </div>
             )}
           </div>
+          )}
         </div>
       )}
     </div>

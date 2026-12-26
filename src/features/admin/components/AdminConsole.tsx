@@ -2500,13 +2500,19 @@ export function AdminConsole({
                     </span>
                   )}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => revokeRole(r.id)}
-                  className="text-red-600 hover:underline"
-                >
-                  Revoke
-                </button>
+                {r.role === 'admin' && !r.institute_id ? (
+                  <span className="rounded bg-neutral-200 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
+                    Protected
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => revokeRole(r.id)}
+                    className="text-red-600 hover:underline"
+                  >
+                    Revoke
+                  </button>
+                )}
               </div>
             );
           })}

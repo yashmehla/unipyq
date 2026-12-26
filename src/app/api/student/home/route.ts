@@ -42,6 +42,21 @@ export async function GET() {
   const hasAdminConsole = hasAdminConsoleRole(roles);
   const isMod = hasModeratorOrAdminRole(roles);
 
+  if (isSuperAdmin) {
+    return NextResponse.json(
+      {
+        signedIn: true,
+        needsOnboarding: false,
+        isSuperAdmin: true,
+        hasAdminConsole: true,
+        isMod: true,
+        fullName: profile?.full_name ?? 'Superadmin',
+        subjects: [],
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  }
+
   if (!profile?.programme_id || !profile?.current_semester) {
     const isPrivileged = hasAdminConsole || isMod;
     return NextResponse.json(

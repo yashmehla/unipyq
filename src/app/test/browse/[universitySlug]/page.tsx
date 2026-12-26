@@ -48,7 +48,7 @@ export default async function UniversityPage({ params }: Props) {
           <img
             src={institutionLogos[university.id]}
             alt={`${university.short_name} logo`}
-            className="h-11 w-11 rounded-lg border border-neutral-200 bg-white object-contain p-1"
+            className="h-14 w-auto max-w-[11rem] object-contain"
           />
         )}
         <div>
@@ -80,7 +80,7 @@ export default async function UniversityPage({ params }: Props) {
                     <img
                       src={institutionLogos[inst.id]}
                       alt={`${inst.short_name} logo`}
-                      className="h-8 w-8 rounded-md border border-neutral-200 bg-white object-contain p-0.5"
+                      className="h-10 w-auto max-w-[8.5rem] object-contain"
                     />
                   ) : (
                     <GraduationCap className="h-5 w-5 text-emerald-600" />

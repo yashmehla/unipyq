@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Download, ExternalLink, FileText, Flag, Youtube } from 'lucide-react';
-import { createClient } from '@/lib/supabase/server';
-import { getAuthSession } from '@/features/auth/server';
+import { createClient, createPublicClient } from '@/lib/supabase/server';
 import { getPublicEnv } from '@/lib/env';
 import { getStorageProvider } from '@/features/storage';
 import {
@@ -17,6 +16,8 @@ import { ResourceActions } from '@/features/student/components/ResourceActions';
 import { maybeSignPdfProxyUrl } from '@/lib/security/pdf-proxy';
 import type { Resource } from '@/types/database';
 
+export const revalidate = 120;
+
 interface Props {
   params: Promise<{ id: string }>;
 }
@@ -28,13 +29,23 @@ const getResource = cache(async (id: string): Promise<Resource | null> => {
   ) {
     return null;
   }
-  const supabase = await createClient();
-  const { data } = await supabase
+  const publicSupabase = createPublicClient();
+  const { data } = await publicSupabase
     .from('resources')
     .select('*')
     .eq('id', id)
     .maybeSingle();
-  return (data as Resource | null) ?? null;
+
+  if (data) return data as Resource;
+
+  // Fallback to authenticated client only if not publicly readable (e.g. CR/Mod previewing pending item)
+  const supabase = await createClient();
+  const { data: authData } = await supabase
+    .from('resources')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  return (authData as Resource | null) ?? null;
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -62,38 +73,6 @@ export default async function ResourceDetailPage({ params }: Props) {
   const { id } = await params;
   const resource = await getResource(id);
   if (!resource) notFound();
-
-  let isSignedIn = false;
-  let initialBookmarked = false;
-  let initialSolved = false;
-
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const { user } = await getAuthSession();
-    if (user) {
-      isSignedIn = true;
-      const supabase = await createClient();
-      const [{ data: bm }, { data: prog }] = await Promise.all([
-        supabase
-          .from('bookmarks')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('resource_id', resource.id)
-          .maybeSingle(),
-        supabase
-          .from('study_progress')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('resource_id', resource.id)
-          .eq('is_solved', true)
-          .maybeSingle(),
-      ]);
-      initialBookmarked = Boolean(bm);
-      initialSolved = Boolean(prog);
-    }
-  }
 
   const isManagedDriveFile =
     resource.storage_provider === 'google_drive' && Boolean(resource.storage_key);
@@ -161,12 +140,7 @@ export default async function ResourceDetailPage({ params }: Props) {
                 : ''}
             </p>
           )}
-          <ResourceActions
-            resourceId={resource.id}
-            isSignedIn={isSignedIn}
-            initialBookmarked={initialBookmarked}
-            initialSolved={initialSolved}
-          />
+          <ResourceActions resourceId={resource.id} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

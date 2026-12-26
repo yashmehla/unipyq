@@ -20,16 +20,19 @@ interface Props {
     programmeSlug: string;
     semesterSlug: string;
   }>;
-  searchParams: Promise<{
-    sem?: string;
-  }>;
 }
 
-function parseSemesterNumber(semesterSlug: string): number | null {
-  const match = /^sem-(\d+)$/.exec(semesterSlug);
-  if (!match?.[1]) return null;
+function parseSemesterSlug(semesterSlug: string): {
+  semNum: number | null;
+  semesterId: string | undefined;
+} {
+  const match = /^sem-(\d+)(?:--([0-9a-f-]{36}))?$/i.exec(semesterSlug);
+  if (!match?.[1]) return { semNum: null, semesterId: undefined };
   const n = Number(match[1]);
-  return Number.isInteger(n) && n >= 1 && n <= 16 ? n : null;
+  if (!Number.isInteger(n) || n < 1 || n > 16) {
+    return { semNum: null, semesterId: undefined };
+  }
+  return { semNum: n, semesterId: match[2] };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -47,11 +50,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function SemesterSubjectsPage({ params, searchParams }: Props) {
+export default async function SemesterSubjectsPage({ params }: Props) {
   const { universitySlug, instituteSlug, programmeSlug, semesterSlug } =
     await params;
-  const { sem: selectedSemesterId } = await searchParams;
-  const semNum = parseSemesterNumber(semesterSlug);
+  const { semNum, semesterId: selectedSemesterId } = parseSemesterSlug(semesterSlug);
   if (!semNum) notFound();
 
   const university = await getUniversityBySlug(universitySlug);
@@ -74,7 +76,6 @@ export default async function SemesterSubjectsPage({ params, searchParams }: Pro
   ]);
 
   const semesterHeading = selectedSemester?.label ?? `Semester ${semNum}`;
-  const semQuery = selectedSemesterId ? `?sem=${encodeURIComponent(selectedSemesterId)}` : '';
 
   return (
     <main className="animate-page-in mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
@@ -110,7 +111,7 @@ export default async function SemesterSubjectsPage({ params, searchParams }: Pro
           {subjects.map((sub) => (
             <Link
               key={sub.id}
-              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}${semQuery}`}
+              href={`/test/browse/${university.slug}/${institute.slug}/${programme.slug}/${semesterSlug}/${sub.slug}`}
               className="group flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 transition duration-150 hover:border-emerald-500 hover:shadow-sm active:scale-[0.98] sm:flex-col sm:items-stretch sm:justify-between sm:p-5"
             >
               <div className="min-w-0">

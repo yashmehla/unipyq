@@ -30,11 +30,17 @@ interface Props {
   }>;
 }
 
-function parseSemesterNumber(semesterSlug: string): number | null {
-  const match = /^sem-(\d+)$/.exec(semesterSlug);
-  if (!match?.[1]) return null;
+function parseSemesterSlug(semesterSlug: string): {
+  semNum: number | null;
+  semesterId: string | undefined;
+} {
+  const match = /^sem-(\d+)(?:--([0-9a-f-]{36}))?$/i.exec(semesterSlug);
+  if (!match?.[1]) return { semNum: null, semesterId: undefined };
   const n = Number(match[1]);
-  return Number.isInteger(n) && n >= 1 && n <= 16 ? n : null;
+  if (!Number.isInteger(n) || n < 1 || n > 16) {
+    return { semNum: null, semesterId: undefined };
+  }
+  return { semNum: n, semesterId: match[2] };
 }
 
 const VALID_TYPES: ResourceType[] = ['pyq', 'note', 'video_link'];
@@ -48,14 +54,14 @@ const VALID_EXAMS: PyqExamType[] = [
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { universitySlug, programmeSlug, semesterSlug, subjectSlug } =
     await params;
-  const semNum = parseSemesterNumber(semesterSlug);
+  const { semNum, semesterId } = parseSemesterSlug(semesterSlug);
   const university = await getUniversityBySlug(universitySlug);
   const programme = university
     ? await getProgrammeBySlug(university.id, programmeSlug)
     : null;
   const subject =
     programme && semNum
-      ? await getSubjectOfferingBySlug(programme.id, semNum, subjectSlug)
+      ? await getSubjectOfferingBySlug(programme.id, semNum, subjectSlug, semesterId)
       : null;
 
   return {
@@ -81,7 +87,7 @@ export default async function SubjectResourcesPage({
   } = await params;
   const sp = await searchParams;
 
-  const semNum = parseSemesterNumber(semesterSlug);
+  const { semNum, semesterId } = parseSemesterSlug(semesterSlug);
   if (!semNum) notFound();
 
   const university = await getUniversityBySlug(universitySlug);
@@ -97,7 +103,7 @@ export default async function SubjectResourcesPage({
     programme.id,
     semNum,
     subjectSlug,
-    sp.sem
+    semesterId ?? sp.sem
   );
   if (!subject) notFound();
 

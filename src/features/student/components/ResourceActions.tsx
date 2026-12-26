@@ -1,30 +1,52 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bookmark, CheckCircle2 } from 'lucide-react';
 
 interface ResourceActionsProps {
   resourceId: string;
-  isSignedIn: boolean;
-  initialBookmarked: boolean;
-  initialSolved: boolean;
 }
 
-export function ResourceActions({
-  resourceId,
-  isSignedIn,
-  initialBookmarked,
-  initialSolved,
-}: ResourceActionsProps) {
+export function ResourceActions({ resourceId }: ResourceActionsProps) {
   const router = useRouter();
-  const [bookmarked, setBookmarked] = useState(initialBookmarked);
-  const [solved, setSolved] = useState(initialSolved);
+  const [signedIn, setSignedIn] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [solved, setSolved] = useState(false);
   const [busy, setBusy] = useState<'bookmark' | 'solved' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (!isSignedIn) {
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/student/state?ids=${encodeURIComponent(resourceId)}`, {
+      credentials: 'same-origin',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          json: {
+            signedIn?: boolean;
+            bookmarkedIds?: string[];
+            solvedIds?: string[];
+          } | null
+        ) => {
+          if (cancelled || !json) return;
+          if (json.signedIn) {
+            setSignedIn(true);
+            setBookmarked((json.bookmarkedIds ?? []).includes(resourceId));
+            setSolved((json.solvedIds ?? []).includes(resourceId));
+          }
+        }
+      )
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resourceId]);
+
+  if (!signedIn) {
     return (
       <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-neutral-500">
         <Link href="/test/login" className="font-medium text-emerald-700 underline">

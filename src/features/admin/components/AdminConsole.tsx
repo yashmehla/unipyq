@@ -483,11 +483,13 @@ export function AdminConsole({
       );
       const json = (await res.json()) as { users?: AdminUserSummary[] };
       if (res.ok && json.users && json.users.length > 0) {
+        const matched = json.users;
         setExtraUsers((prev) => {
           const seen = new Set(prev.map((u) => u.id));
-          return [...prev, ...json.users!.filter((u) => !seen.has(u.id))];
+          return [...prev, ...matched.filter((u) => !seen.has(u.id))];
         });
-        setTargetUserId(json.users[0].id);
+        const firstMatch = matched[0];
+        if (firstMatch) setTargetUserId(firstMatch.id);
       }
     } finally {
       setUserSearchingServer(false);

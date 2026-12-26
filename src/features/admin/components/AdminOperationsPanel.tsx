@@ -408,48 +408,6 @@ export function AdminOperationsPanel({
     }
   }
 
-  async function handleInstituteRequest(
-    requestId: string,
-    decision: 'approve' | 'dismiss'
-  ) {
-    setSecurityBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/admin/security', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'handle_institute_request',
-          request_id: requestId,
-          decision,
-        }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setFeedback({
-          message: json.error ?? 'Could not process institute request',
-          isError: true,
-        });
-      } else {
-        setFeedback({
-          message:
-            decision === 'approve'
-              ? 'Institute created and request approved.'
-              : 'Institute request dismissed.',
-          isError: false,
-        });
-        await loadSecurityTelemetry();
-      }
-    } catch {
-      setFeedback({
-        message: 'Network error handling institute request',
-        isError: true,
-      });
-    } finally {
-      setSecurityBusy(false);
-    }
-  }
-
   async function purgeRateLimits() {
     setSecurityBusy(true);
     setFeedback(null);
@@ -478,48 +436,6 @@ export function AdminOperationsPanel({
     } catch {
       setFeedback({
         message: 'Network error purging rate limits',
-        isError: true,
-      });
-    } finally {
-      setSecurityBusy(false);
-    }
-  }
-
-  async function handleInstituteRequest(
-    requestId: string,
-    decision: 'approve' | 'dismiss'
-  ) {
-    setSecurityBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/admin/security', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'handle_institute_request',
-          request_id: requestId,
-          decision,
-        }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setFeedback({
-          message: json.error ?? 'Could not process institute request',
-          isError: true,
-        });
-      } else {
-        setFeedback({
-          message:
-            decision === 'approve'
-              ? 'Institute created and request approved.'
-              : 'Institute request dismissed.',
-          isError: false,
-        });
-        await loadSecurityTelemetry();
-      }
-    } catch {
-      setFeedback({
-        message: 'Network error handling institute request',
         isError: true,
       });
     } finally {

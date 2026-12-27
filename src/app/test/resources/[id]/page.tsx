@@ -144,13 +144,8 @@ export default async function ResourceDetailPage({ params }: Props) {
           <ResourceActions resourceId={resource.id} />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {resource.resource_type !== 'video_link' && (
-            <span className="inline-flex shrink-0 items-center rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-600">
-              View only
-            </span>
-          )}
-          {driveViewUrl && (
+        {driveViewUrl && (
+          <div className="flex flex-wrap items-center gap-2">
             <a
               href={driveViewUrl}
               target="_blank"
@@ -160,8 +155,8 @@ export default async function ResourceDetailPage({ params }: Props) {
               <ExternalLink className="h-3.5 w-3.5" />
               Open in Google Drive
             </a>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {resource.description && (

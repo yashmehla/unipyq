@@ -224,8 +224,8 @@ export function InstitutionManagement({
               }}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 tab === 'universities'
-                  ? 'bg-white text-neutral-900 shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
+                  ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-800 dark:text-white'
+                  : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
               }`}
             >
               <Building2 className="h-3.5 w-3.5" />
@@ -239,8 +239,8 @@ export function InstitutionManagement({
               }}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 tab === 'institutes'
-                  ? 'bg-white text-neutral-900 shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
+                  ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-800 dark:text-white'
+                  : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
               }`}
             >
               <GraduationCap className="h-3.5 w-3.5" />
@@ -308,8 +308,8 @@ export function InstitutionManagement({
                         onClick={() => selectUniversityForEdit(u)}
                         className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
                           selected
-                            ? 'bg-emerald-50/70'
-                            : 'hover:bg-neutral-50'
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/50'
+                            : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3">
@@ -324,13 +324,13 @@ export function InstitutionManagement({
                             <Building2 className="h-4 w-4 shrink-0 text-neutral-400" />
                           )}
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-neutral-900">
+                            <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                               {u.short_name}{' '}
-                              <span className="font-normal text-neutral-500">
+                              <span className="font-normal text-neutral-500 dark:text-neutral-300">
                                 {u.name}
                               </span>
                             </p>
-                            <p className="truncate font-mono text-[11px] text-neutral-400">
+                            <p className="truncate font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
                               /{u.slug}
                               {u.city ? ` · ${u.city}` : ''}
                               {!u.is_active ? ' · inactive' : ''}
@@ -583,8 +583,8 @@ export function InstitutionManagement({
                         onClick={() => selectInstituteForEdit(inst)}
                         className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
                           selected
-                            ? 'bg-emerald-50/70'
-                            : 'hover:bg-neutral-50'
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/50'
+                            : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3">
@@ -599,13 +599,13 @@ export function InstitutionManagement({
                             <GraduationCap className="h-4 w-4 shrink-0 text-neutral-400" />
                           )}
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-neutral-900">
+                            <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                               {inst.short_name}{' '}
-                              <span className="font-normal text-neutral-500">
+                              <span className="font-normal text-neutral-500 dark:text-neutral-300">
                                 {inst.name}
                               </span>
                             </p>
-                            <p className="truncate font-mono text-[11px] text-neutral-400">
+                            <p className="truncate font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
                               {univ ? `${univ.short_name} · ` : ''}/{inst.slug}
                               {inst.city ? ` · ${inst.city}` : ''}
                               {!inst.is_active ? ' · inactive' : ''}

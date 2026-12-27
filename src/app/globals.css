@@ -2,7 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-serif: var(--font-serif), Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
   --color-emerald-50: #fdf2f3;
   --color-emerald-100: #fbe4e6;
   --color-emerald-200: #f7ccd0;

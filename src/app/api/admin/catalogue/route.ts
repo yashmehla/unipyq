@@ -8,6 +8,7 @@ import {
   hasAdminRole,
 } from '@/features/auth/permissions';
 import { sanitizeLogoUrl, setInstitutionLogo } from '@/lib/platform-settings';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { UserRoleRow } from '@/types/database';
 
 const slugRegex = /^[a-z0-9-]+$/;
@@ -175,6 +176,9 @@ async function authorizeAdmin() {
 }
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const auth = await authorizeAdmin();
   if ('response' in auth) return auth.response;
   const { admin, user, isSuperAdmin, instituteIds } = auth;
@@ -464,6 +468,9 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const auth = await authorizeAdmin();
   if ('response' in auth) return auth.response;
   const { admin, user, isSuperAdmin, instituteIds } = auth;
@@ -499,9 +506,11 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { kind, id, logo_url: _omitLogo, ...values } = parsed.data as typeof parsed.data & {
+  const { kind, id, ...restValues } = parsed.data as typeof parsed.data & {
     logo_url?: string | null;
   };
+  const values = { ...restValues };
+  delete values.logo_url;
   const table =
     kind === 'university'
       ? 'universities'
@@ -706,6 +715,9 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const auth = await authorizeAdmin();
   if ('response' in auth) return auth.response;
   const { admin, user, isSuperAdmin, instituteIds } = auth;

@@ -161,6 +161,68 @@ export default async function SubjectResourcesPage({
         </div>
       </div>
 
+      {/* PYQ Coverage Matrix */}
+      {!typeFilter && !examFilter && !yearFilter && (() => {
+        const pyqRows = resources.filter((r) => r.resource_type === 'pyq' && r.exam_year);
+        const years = [...new Set(pyqRows.map((r) => r.exam_year as number))].sort((a, b) => b - a).slice(0, 6);
+        if (years.length === 0) return null;
+        const examCols: { key: PyqExamType; label: string }[] = [
+          { key: 'end_sem', label: 'End-Sem' },
+          { key: 'mid_sem', label: 'Mid-Sem' },
+          { key: 'reappear', label: 'Reappear' },
+          { key: 'supplementary', label: 'Supp.' },
+        ];
+        return (
+          <section className="mt-6 rounded-xl border border-neutral-200 bg-white p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+              PYQ Coverage by Year
+            </h2>
+            <div className="mt-2.5 overflow-x-auto">
+              <table className="w-full min-w-[24rem] text-left text-xs">
+                <thead className="text-neutral-500">
+                  <tr className="border-b border-neutral-100">
+                    <th className="py-1.5 pr-3 font-medium">Year</th>
+                    {examCols.map((col) => (
+                      <th key={col.key} className="px-2 py-1.5 text-center font-medium">
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100">
+                  {years.map((yr) => (
+                    <tr key={yr}>
+                      <td className="py-1.5 pr-3 font-mono font-semibold text-neutral-900">
+                        {yr}
+                      </td>
+                      {examCols.map((col) => {
+                        const count = pyqRows.filter(
+                          (r) => r.exam_year === yr && r.pyq_exam_type === col.key
+                        ).length;
+                        return (
+                          <td key={col.key} className="px-2 py-1.5 text-center">
+                            {count > 0 ? (
+                              <Link
+                                href={`${baseHref}?type=pyq&exam=${col.key}&year=${yr}`}
+                                className="inline-block rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                {count}
+                              </Link>
+                            ) : (
+                              <span className="text-neutral-300">-</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Filters */}
       <form
         action={baseHref}

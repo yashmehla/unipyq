@@ -3,6 +3,8 @@ import { requireAdminConsole } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlatformControlsFresh, getInstitutionLogosFresh } from '@/lib/platform-settings';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
+import { AdminSignOutButton } from '@/features/admin/components/AdminSignOutButton';
+import { StaffWorkspaceNav } from '@/components/layout/StaffWorkspaceNav';
 import type {
   Institute,
   Programme,
@@ -222,105 +224,104 @@ export default async function AdminPage() {
     | undefined) ?? { enabled: false, threshold: 10 };
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <header className="mb-8 rounded-2xl bg-neutral-950 px-6 py-7 text-white sm:px-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
-          {isSuperAdmin ? 'Site-wide administration' : 'Institute administration'}
-        </p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <StaffWorkspaceNav
+        current="admin"
+        canAdmin={true}
+        canModerate={true}
+        canUpload={true}
+        roleLabel={isSuperAdmin ? 'Superadmin' : 'Institute Admin'}
+      />
+      <header
+        className={`mb-6 rounded-2xl px-6 py-6 text-white sm:px-8 ${
+          isSuperAdmin
+            ? 'bg-neutral-950 border border-neutral-800'
+            : 'bg-emerald-950 border border-emerald-900'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+                isSuperAdmin
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-white/15 text-emerald-200'
+              }`}
+            >
+              {isSuperAdmin ? 'Superadmin Command' : 'Institute Workspace'}
+            </span>
+            {isSuperAdmin && platformControls?.maintenance_mode && (
+              <span className="rounded-md bg-red-500/25 px-2 py-0.5 text-[11px] font-semibold text-red-200">
+                Maintenance Mode Active
+              </span>
+            )}
+            {isSuperAdmin && platformControls?.uploads_paused && !platformControls?.maintenance_mode && (
+              <span className="rounded-md bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+                Uploads Paused
+              </span>
+            )}
+          </div>
+          <AdminSignOutButton />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Admin workspace
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-neutral-300">
               {isSuperAdmin
-                ? 'Set up institutions, maintain the academic catalogue, and manage platform access.'
-                : `Manage catalogue and CR assignments for ${instituteRows
-                    .map((institute) => institute.short_name)
-                    .join(', ')}.`}
+                ? 'Platform Control Center'
+                : `${instituteRows.map((i) => i.short_name).join(', ') || 'Institute'} Admin`}
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm text-neutral-300">
+              {isSuperAdmin
+                ? 'Centralized oversight for institutions, academic catalogue, user security, reports, and platform controls.'
+                : 'Manage your institute’s semesters, subjects, Class Representatives (CRs), and pending submissions.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/test/upload"
-              className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              href="/test/moderation"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
             >
-              Upload Material
+              <span>Moderation Queue</span>
+              {(pendingResourcesCount ?? 0) > 0 && (
+                <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-neutral-950">
+                  {pendingResourcesCount}
+                </span>
+              )}
             </Link>
             <Link
-              href="/test/moderation"
-              className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              href="/test/upload"
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
             >
-              Moderation Queue
+              + Publish Material
             </Link>
-            <span className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-100">
-              {isSuperAdmin ? 'Superadmin' : 'Institute admin'}
-            </span>
           </div>
         </div>
       </header>
 
-      <section
-        aria-label="Platform overview"
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
-      >
-        <div className="rounded-xl border border-neutral-200 bg-white p-4">
-          <p className="text-xs font-medium text-neutral-500">Approved Resources</p>
-          <p className="mt-1 text-2xl font-semibold text-neutral-900">
-            {approvedResourcesCount ?? 0}
-          </p>
-        </div>
-        <Link
-          href="/test/moderation"
-          className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-amber-400"
-        >
-          <p className="text-xs font-medium text-neutral-500">Pending Review</p>
-          <p className="mt-1 text-2xl font-semibold text-amber-700">
-            {pendingResourcesCount ?? 0}
-          </p>
-        </Link>
-        <div className="rounded-xl border border-neutral-200 bg-white p-4">
-          <p className="text-xs font-medium text-neutral-500">Active CRs</p>
-          <p className="mt-1 text-2xl font-semibold text-neutral-900">
-            {activeCrCount ?? 0}
-          </p>
-        </div>
-        {isSuperAdmin && (
-          <>
-            <div className="rounded-xl border border-neutral-200 bg-white p-4">
-              <p className="text-xs font-medium text-neutral-500">Open Reports</p>
-              <p className="mt-1 text-2xl font-semibold text-red-700">
-                {openReportsCount ?? 0}
-              </p>
-            </div>
-            <div className="rounded-xl border border-neutral-200 bg-white p-4">
-              <p className="text-xs font-medium text-neutral-500">Expired Sessions</p>
-              <p className="mt-1 text-2xl font-semibold text-neutral-900">
-                {expiredSessionsCount ?? 0}
-              </p>
-            </div>
-          </>
-        )}
-      </section>
-
-      <div className="mt-6">
-        <AdminConsole
-          isSuperAdmin={isSuperAdmin}
-          autoPublishSetting={autoPublish}
-          activeRoles={(roles as UserRoleRow[] | null) ?? []}
-          auditLogs={logs ?? []}
-          users={users}
-          universities={(universitiesData as University[] | null) ?? []}
-          institutes={instituteRows}
-          programmes={programmes}
-          schemes={(schemesData as Scheme[] | null) ?? []}
-          semesters={semestersData}
-          subjectOfferings={subjectOfferings}
-          expiredSessionsCount={expiredSessionsCount ?? 0}
-          platformControls={platformControls}
-          institutionLogos={institutionLogos}
-        />
-      </div>
+      <AdminConsole
+        isSuperAdmin={isSuperAdmin}
+        autoPublishSetting={autoPublish}
+        activeRoles={(roles as UserRoleRow[] | null) ?? []}
+        auditLogs={logs ?? []}
+        users={users}
+        universities={(universitiesData as University[] | null) ?? []}
+        institutes={instituteRows}
+        programmes={programmes}
+        schemes={(schemesData as Scheme[] | null) ?? []}
+        semesters={semestersData}
+        subjectOfferings={subjectOfferings}
+        expiredSessionsCount={expiredSessionsCount ?? 0}
+        platformControls={platformControls}
+        institutionLogos={institutionLogos}
+        stats={{
+          approvedResources: approvedResourcesCount ?? 0,
+          pendingResources: pendingResourcesCount ?? 0,
+          openReports: openReportsCount ?? 0,
+          activeCrs: activeCrCount ?? 0,
+          expiredSessions: expiredSessionsCount ?? 0,
+        }}
+      />
     </main>
   );
 }

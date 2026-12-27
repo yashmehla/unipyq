@@ -7,6 +7,7 @@ import {
   hasAdminConsoleRole,
   hasAdminRole,
 } from '@/features/auth/permissions';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { UserRoleRow } from '@/types/database';
 
 const assignRoleSchema = z.object({
@@ -29,6 +30,9 @@ const updateRoleExpirySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -210,6 +214,9 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -319,6 +326,9 @@ export async function PATCH(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },

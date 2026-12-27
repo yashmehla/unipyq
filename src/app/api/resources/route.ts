@@ -17,6 +17,7 @@ import {
 import { getStorageProvider } from '@/features/storage';
 import { isPdfMagicBytes } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { verifySameOrigin } from '@/lib/security/origin';
 import { getPlatformControlsFresh } from '@/lib/platform-settings';
 import { hasAdminRole } from '@/features/auth/permissions';
 import type {
@@ -26,6 +27,9 @@ import type {
 } from '@/types/database';
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -413,4 +417,91 @@ export async function POST(request: Request) {
     id: created.id,
     status: created.status,
   });
+}
+
+export async function DELETE(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const id = (searchParams.get('id') ?? '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    return NextResponse.json({ error: 'Valid resource id is required' }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { data: existing, error: fetchError } = await admin
+    .from('resources')
+    .select('id, title, subject_code, status, uploaded_by, storage_provider, storage_key')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (fetchError || !existing) {
+    return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
+  }
+
+  if (existing.uploaded_by !== user.id) {
+    return NextResponse.json(
+      { error: 'You can only withdraw your own submissions' },
+      { status: 403 }
+    );
+  }
+
+  if (existing.status !== 'pending' && existing.status !== 'rejected') {
+    return NextResponse.json(
+      { error: 'Only pending or rejected submissions can be withdrawn' },
+      { status: 409 }
+    );
+  }
+
+  if (
+    existing.storage_provider &&
+    existing.storage_key &&
+    existing.storage_provider !== 'google_drive'
+  ) {
+    try {
+      const storage = getStorageProvider(
+        existing.storage_provider as StorageProviderName
+      );
+      await storage.deleteObject(existing.storage_key as string, 'private');
+    } catch {
+      // Storage object may already be missing; continue deleting DB row
+    }
+  }
+
+  const { error: deleteError } = await admin
+    .from('resources')
+    .delete()
+    .eq('id', id)
+    .eq('uploaded_by', user.id);
+
+  if (deleteError) {
+    return NextResponse.json(
+      { error: 'Failed to withdraw submission' },
+      { status: 500 }
+    );
+  }
+
+  await admin.from('audit_logs').insert({
+    actor_user_id: user.id,
+    action: 'uploader_withdraw_resource',
+    entity_type: 'resource',
+    entity_id: id,
+    metadata: {
+      title: existing.title,
+      subject_code: existing.subject_code,
+      previous_status: existing.status,
+    },
+  });
+
+  return NextResponse.json({ ok: true });
 }

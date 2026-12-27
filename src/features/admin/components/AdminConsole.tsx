@@ -1,12 +1,16 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Activity,
+  ArrowRight,
   BookOpen,
   Building2,
   FileSearch,
   GitMerge,
+  LayoutDashboard,
   ScrollText,
   Settings,
   ShieldAlert,
@@ -19,6 +23,10 @@ import {
 } from '@/lib/platform-settings-types';
 import { InstitutionManagement } from './InstitutionManagement';
 import { AdminOperationsPanel } from './AdminOperationsPanel';
+import {
+  AdminActionModal,
+  type AdminActionModalConfig,
+} from './AdminActionModal';
 import type {
   Institute,
   Programme,
@@ -102,6 +110,13 @@ interface AdminConsoleProps {
   expiredSessionsCount?: number;
   platformControls?: PlatformControls;
   institutionLogos?: Record<string, string>;
+  stats?: {
+    approvedResources: number;
+    pendingResources: number;
+    openReports: number;
+    activeCrs: number;
+    expiredSessions: number;
+  };
 }
 
 export function AdminConsole({
@@ -119,9 +134,17 @@ export function AdminConsole({
   expiredSessionsCount = 0,
   platformControls = DEFAULT_PLATFORM_CONTROLS,
   institutionLogos = {},
+  stats = {
+    approvedResources: 0,
+    pendingResources: 0,
+    openReports: 0,
+    activeCrs: 0,
+    expiredSessions: 0,
+  },
 }: AdminConsoleProps) {
   const router = useRouter();
   const [activePanel, setActivePanel] = useState<
+    | 'overview'
     | 'institutions'
     | 'catalogue'
     | 'access'
@@ -131,7 +154,8 @@ export function AdminConsole({
     | 'audit'
     | 'maintenance'
     | 'security'
-  >('catalogue');
+    | 'insights'
+  >('overview');
   const [catalogueMode, setCatalogueMode] = useState<
     'edit' | 'create' | 'bulk' | 'delete'
   >('edit');
@@ -177,7 +201,44 @@ export function AdminConsole({
   const [semesterNumber, setSemesterNumber] = useState('');
   const [roleValidUntil, setRoleValidUntil] = useState('');
   const [roleListFilter, setRoleListFilter] = useState('');
+  const [roleKindFilter, setRoleKindFilter] = useState<
+    'all' | 'superadmin' | 'institute_admin' | 'moderator' | 'cr'
+  >('all');
   const [roleMsg, setRoleMsg] = useState<string | null>(null);
+  const [modalConfig, setModalConfig] = useState<AdminActionModalConfig | null>(null);
+
+  const validPanels = new Set([
+    'overview',
+    'institutions',
+    'catalogue',
+    'access',
+    ...(isSuperAdmin
+      ? ['settings', 'users', 'resources', 'audit', 'maintenance', 'security', 'insights']
+      : []),
+  ]);
+
+  useEffect(() => {
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab && validPanels.has(tab)) {
+        setActivePanel(tab as typeof activePanel);
+      }
+    } catch {
+      // Ignore URL parse errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function goToPanel(next: typeof activePanel) {
+    setActivePanel(next);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // Ignore history errors
+    }
+  }
 
   const selectedRoleInstitute = institutes.find((i) => i.id === roleInstituteId);
   const filteredRoleProgrammes = selectedRoleInstitute
@@ -531,24 +592,75 @@ export function AdminConsole({
     }
   }
 
-  async function revokeRole(roleId: string) {
-    setRoleMsg(null);
-    try {
-      const res = await fetch('/api/admin/roles', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role_id: roleId }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setRoleMsg(json.error ?? 'Failed to revoke role.');
-        return;
-      }
-      setRoleMsg('Role revoked.');
-      router.refresh();
-    } catch {
-      setRoleMsg('Network error while revoking the role.');
-    }
+  function revokeRole(roleId: string) {
+    const target = activeRoles.find((r) => r.id === roleId);
+    const targetEmail =
+      allSelectableUsers.find((u) => u.id === target?.user_id)?.email ??
+      target?.user_id ??
+      'this user';
+    setModalConfig({
+      title: 'Revoke Role Assignment',
+      description: `Immediately revoke ${target?.role.toUpperCase() ?? 'this'} access for ${targetEmail}? They will lose scoped permissions right away.`,
+      confirmLabel: 'Revoke Role',
+      tone: 'danger',
+      onConfirm: async () => {
+        setRoleMsg(null);
+        try {
+          const res = await fetch('/api/admin/roles', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role_id: roleId }),
+          });
+          const json = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            setRoleMsg(json.error ?? 'Failed to revoke role.');
+            return;
+          }
+          setRoleMsg('Role revoked.');
+          router.refresh();
+        } catch {
+          setRoleMsg('Network error while revoking the role.');
+        }
+      },
+    });
+  }
+
+  function updateRoleExpiry(roleId: string, currentValidUntil: string | null) {
+    const defaultVal = currentValidUntil
+      ? new Date(currentValidUntil).toISOString().slice(0, 10)
+      : '';
+    setModalConfig({
+      title: 'Update Role Expiry',
+      description:
+        'Set a term expiration date for this role assignment, or clear it so access stays active until revoked.',
+      confirmLabel: 'Save Expiry',
+      showDateInput: true,
+      dateLabel: 'Valid until',
+      initialDate: defaultVal,
+      allowClearDate: true,
+      onConfirm: async ({ date }) => {
+        setRoleMsg(null);
+        try {
+          const res = await fetch('/api/admin/roles', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              role_id: roleId,
+              valid_until: date ? new Date(`${date}T23:59:59Z`).toISOString() : null,
+            }),
+          });
+          const json = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            setRoleMsg(json.error ?? 'Failed to update expiry.');
+            return;
+          }
+          setRoleMsg(date ? `Expiry updated to ${date}.` : 'Expiry cleared.');
+          router.refresh();
+        } catch {
+          setRoleMsg('Network error while updating role expiry.');
+        }
+      },
+    });
   }
 
   async function createCatalogueItem(e: React.FormEvent) {
@@ -760,65 +872,72 @@ export function AdminConsole({
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
-  async function deleteCatalogueItem() {
+  function deleteCatalogueItem() {
     const item = deleteCandidates.find((candidate) => candidate.id === deleteRecordId);
-    if (!item || !window.confirm(`Delete "${item.label}"? This only works if it is unused.`)) {
-      return;
-    }
-
-    setEditMsg(null);
-    setDeletingCatalogue(true);
-    try {
-      const res = await fetch('/api/admin/catalogue', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: deleteKind, id: deleteRecordId }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setEditMsg(json.error ?? 'Could not delete the catalogue record.');
-        return;
-      }
-      setEditMsg('Catalogue record deleted.');
-      setDeleteRecordId('');
-      router.refresh();
-    } catch {
-      setEditMsg('Network error while deleting the catalogue record.');
-    } finally {
-      setDeletingCatalogue(false);
-    }
+    if (!item) return;
+    setModalConfig({
+      title: 'Delete Catalogue Record',
+      description: `Delete "${item.label}"? This only succeeds if no resources or child records reference it.`,
+      confirmLabel: 'Delete Record',
+      tone: 'danger',
+      onConfirm: async () => {
+        setEditMsg(null);
+        setDeletingCatalogue(true);
+        try {
+          const res = await fetch('/api/admin/catalogue', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: deleteKind, id: deleteRecordId }),
+          });
+          const json = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            setEditMsg(json.error ?? 'Could not delete the catalogue record.');
+            return;
+          }
+          setEditMsg('Catalogue record deleted.');
+          setDeleteRecordId('');
+          router.refresh();
+        } catch {
+          setEditMsg('Network error while deleting the catalogue record.');
+        } finally {
+          setDeletingCatalogue(false);
+        }
+      },
+    });
   }
 
-  async function deleteSubjectOffering(id: string) {
+  function deleteSubjectOffering(id: string) {
     const subject = subjectOfferings.find((item) => item.id === id);
-    if (
-      !subject ||
-      !window.confirm(`Delete "${subject.subject_code}: ${subject.subject_name}"?`)
-    ) {
-      return;
-    }
-
-    setEditMsg(null);
-    setDeletingCatalogue(true);
-    try {
-      const res = await fetch('/api/admin/catalogue', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'subject_offering', id }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setEditMsg(json.error ?? 'Could not delete the subject.');
-        return;
-      }
-      setEditMsg('Subject deleted.');
-      setEditSubjectId('');
-      router.refresh();
-    } catch {
-      setEditMsg('Network error while deleting the subject.');
-    } finally {
-      setDeletingCatalogue(false);
-    }
+    if (!subject) return;
+    setModalConfig({
+      title: 'Delete Subject Offering',
+      description: `Delete "${subject.subject_code}: ${subject.subject_name}"? This only succeeds if no resources reference it.`,
+      confirmLabel: 'Delete Subject',
+      tone: 'danger',
+      onConfirm: async () => {
+        setEditMsg(null);
+        setDeletingCatalogue(true);
+        try {
+          const res = await fetch('/api/admin/catalogue', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: 'subject_offering', id }),
+          });
+          const json = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            setEditMsg(json.error ?? 'Could not delete the subject.');
+            return;
+          }
+          setEditMsg('Subject deleted.');
+          setEditSubjectId('');
+          router.refresh();
+        } catch {
+          setEditMsg('Network error while deleting the subject.');
+        } finally {
+          setDeletingCatalogue(false);
+        }
+      },
+    });
   }
 
   async function runCsvImport(dryRun: boolean) {
@@ -874,17 +993,26 @@ export function AdminConsole({
         className="rounded-2xl border border-neutral-200 bg-white p-3 lg:sticky lg:top-6"
       >
         <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-          Workspace
+          {isSuperAdmin ? 'Command' : 'Institute Workspace'}
         </p>
         <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+          <button
+            type="button"
+            aria-current={activePanel === 'overview' ? 'page' : undefined}
+            onClick={() => goToPanel('overview')}
+            className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
+              activePanel === 'overview'
+                ? 'bg-emerald-700 text-white'
+                : 'text-neutral-700 hover:bg-neutral-100'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <LayoutDashboard className="h-4 w-4 shrink-0" />
+              <span>{isSuperAdmin ? 'Command overview' : 'Institute overview'}</span>
+            </span>
+          </button>
           {(
             [
-              {
-                id: 'catalogue',
-                label: 'Academic catalogue',
-                badge: String(subjectOfferings.length),
-                icon: BookOpen,
-              },
               {
                 id: 'institutions',
                 label: isSuperAdmin ? 'Universities & colleges' : 'Institute settings',
@@ -892,8 +1020,14 @@ export function AdminConsole({
                 icon: Building2,
               },
               {
+                id: 'catalogue',
+                label: 'Academic catalogue',
+                badge: String(subjectOfferings.length),
+                icon: BookOpen,
+              },
+              {
                 id: 'access',
-                label: 'Roles & access',
+                label: isSuperAdmin ? 'Roles & hierarchy' : 'CR assignments',
                 badge: String(activeRoles.length),
                 icon: ShieldCheck,
               },
@@ -903,7 +1037,7 @@ export function AdminConsole({
               key={id}
               type="button"
               aria-current={activePanel === id ? 'page' : undefined}
-              onClick={() => setActivePanel(id)}
+              onClick={() => goToPanel(id)}
               className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
                 activePanel === id
                   ? 'bg-emerald-700 text-white'
@@ -935,27 +1069,43 @@ export function AdminConsole({
             <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
               {(
                 [
-                  { id: 'users', label: 'User accounts', icon: Users },
-                  { id: 'resources', label: 'Resource search', icon: FileSearch },
-                  { id: 'audit', label: 'Audit logs & export', icon: ScrollText },
-                  { id: 'maintenance', label: 'Cleanup & merge', icon: GitMerge },
-                  { id: 'security', label: 'Security & reports', icon: ShieldAlert },
-                  { id: 'settings', label: 'Platform settings', icon: Settings },
+                  { id: 'users', label: 'User accounts', icon: Users, alertCount: 0 },
+                  { id: 'resources', label: 'Resource search', icon: FileSearch, alertCount: 0 },
+                  { id: 'insights', label: 'Insights & health', icon: Activity, alertCount: 0 },
+                  { id: 'audit', label: 'Audit logs & export', icon: ScrollText, alertCount: 0 },
+                  { id: 'maintenance', label: 'Cleanup & merge', icon: GitMerge, alertCount: stats.expiredSessions },
+                  { id: 'security', label: 'Security & reports', icon: ShieldAlert, alertCount: stats.openReports },
+                  { id: 'settings', label: 'Platform settings', icon: Settings, alertCount: 0 },
                 ] as const
-              ).map(({ id, label, icon: Icon }) => (
+              ).map(({ id, label, icon: Icon, alertCount }) => (
                 <button
                   key={id}
                   type="button"
                   aria-current={activePanel === id ? 'page' : undefined}
-                  onClick={() => setActivePanel(id)}
-                  className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
+                  onClick={() => goToPanel(id)}
+                  className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
                     activePanel === id
                       ? 'bg-emerald-700 text-white'
                       : 'text-neutral-700 hover:bg-neutral-100'
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{label}</span>
+                  <span className="flex items-center gap-2">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{label}</span>
+                  </span>
+                  {alertCount > 0 && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        activePanel === id
+                          ? 'bg-white/20 text-white'
+                          : id === 'security'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {alertCount}
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -964,6 +1114,273 @@ export function AdminConsole({
       </aside>
 
       <div className="min-w-0 space-y-6">
+
+      {activePanel === 'overview' && (
+        <div role="tabpanel" className="space-y-6">
+          <section
+            aria-label="Actionable overview"
+            className={`grid gap-3 sm:grid-cols-2 ${isSuperAdmin ? 'lg:grid-cols-5' : 'lg:grid-cols-3'}`}
+          >
+            <div className="rounded-xl border border-neutral-200 bg-white p-4">
+              <p className="text-xs font-medium text-neutral-500">Approved Materials</p>
+              <p className="mt-1 text-2xl font-semibold text-neutral-900">
+                {stats.approvedResources}
+              </p>
+            </div>
+            <Link
+              href="/test/moderation"
+              className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-amber-400"
+            >
+              <p className="text-xs font-medium text-neutral-500">Pending Review</p>
+              <p className="mt-1 text-2xl font-semibold text-amber-700">
+                {stats.pendingResources}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-amber-700">
+                Open queue &rarr;
+              </p>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setActivePanel('access')}
+              className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-emerald-500"
+            >
+              <p className="text-xs font-medium text-neutral-500">Active CRs</p>
+              <p className="mt-1 text-2xl font-semibold text-neutral-900">
+                {stats.activeCrs}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                Manage roles &rarr;
+              </p>
+            </button>
+            {isSuperAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('security')}
+                  className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-red-400"
+                >
+                  <p className="text-xs font-medium text-neutral-500">Open Reports</p>
+                  <p className="mt-1 text-2xl font-semibold text-red-700">
+                    {stats.openReports}
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-red-700">
+                    Review reports &rarr;
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('maintenance')}
+                  className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-emerald-500"
+                >
+                  <p className="text-xs font-medium text-neutral-500">Expired Sessions</p>
+                  <p className="mt-1 text-2xl font-semibold text-neutral-900">
+                    {stats.expiredSessions}
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                    Clean up &rarr;
+                  </p>
+                </button>
+              </>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-neutral-200 bg-white p-6">
+            <h2 className="text-base font-semibold text-neutral-900">
+              {isSuperAdmin ? 'Platform Workflows' : 'Institute Workflows'}
+            </h2>
+            <p className="mt-1 text-xs text-neutral-600">
+              {isSuperAdmin
+                ? 'Choose a workflow below to manage institutions, people, content, or security.'
+                : 'Follow these steps to set up subjects, assign CRs, and review student uploads for your institute.'}
+            </p>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setActivePanel('institutions')}
+                className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-neutral-900">
+                    {isSuperAdmin ? '1. Institutions & Logos' : '1. Institute Profile'}
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-600">
+                    {isSuperAdmin
+                      ? 'Add universities, colleges, and official logo URLs.'
+                      : 'Update your institute name, city, and visibility.'}
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                  Open <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActivePanel('catalogue')}
+                className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-neutral-900">
+                    2. Academic Catalogue
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-600">
+                    Manage semesters, subjects, and bulk CSV imports.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                  Open <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActivePanel('access')}
+                className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-neutral-900">
+                    {isSuperAdmin ? '3. Roles & Hierarchy' : '3. Appoint CRs'}
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-600">
+                    {isSuperAdmin
+                      ? 'Assign Institute Admins, Moderators, and semester CRs.'
+                      : 'Assign or revoke Class Representatives for your institute.'}
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                  Open <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+
+              <Link
+                href="/test/moderation"
+                className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-neutral-900">
+                    4. Review Submissions
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-600">
+                    Approve or reject pending PYQs, notes, and video links.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                  Go to Moderation <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+
+              {isSuperAdmin ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel('security')}
+                    className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-neutral-900">
+                        5. Security, Reports &amp; Requests
+                      </p>
+                      <p className="mt-1 text-xs text-neutral-600">
+                        Inspect failed logins, rate limits, reports, and college requests.
+                      </p>
+                    </div>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      Open <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel('settings')}
+                    className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-neutral-900">
+                        6. Kill-Switches &amp; Banner
+                      </p>
+                      <p className="mt-1 text-xs text-neutral-600">
+                        Pause uploads, enable maintenance mode, or post a site notice.
+                      </p>
+                    </div>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      Open <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel('insights')}
+                    className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-neutral-900">
+                        7. Insights, Storage &amp; Requests
+                      </p>
+                      <p className="mt-1 text-xs text-neutral-600">
+                        Storage health, duplicate hashes, student requests, top uploaders, and JSON backup.
+                      </p>
+                    </div>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      Open <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <Link
+                  href="/test/upload"
+                  className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-neutral-900">
+                      5. Publish Material
+                    </p>
+                    <p className="mt-1 text-xs text-neutral-600">
+                      Upload PYQs, class notes, or curated video links directly.
+                    </p>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                    Go to Upload <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </Link>
+              )}
+            </div>
+          </section>
+
+          {isSuperAdmin && auditLogs.length > 0 && (
+            <section className="rounded-2xl border border-neutral-200 bg-white p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-neutral-900">
+                  Recent Platform Activity
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('audit')}
+                  className="text-xs font-medium text-emerald-700 hover:underline"
+                >
+                  Full audit logs &rarr;
+                </button>
+              </div>
+              <div className="mt-3 divide-y divide-neutral-100">
+                {auditLogs.slice(0, 8).map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-neutral-600"
+                  >
+                    <span>
+                      <strong className="font-mono text-neutral-900">{log.action}</strong>{' '}
+                      <span className="text-neutral-500">({log.entity_type})</span>
+                    </span>
+                    <span className="text-neutral-400">
+                      {new Date(log.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
 
       {activePanel === 'institutions' && (
         <InstitutionManagement
@@ -2441,21 +2858,51 @@ export function AdminConsole({
         </form>
         </section>
         <section className="rounded-2xl border border-neutral-200 bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-semibold text-neutral-900">
-            Active assignments <span className="text-neutral-500">({activeRoles.length})</span>
-          </h3>
-          <input
-            type="search"
-            value={roleListFilter}
-            onChange={(e) => setRoleListFilter(e.target.value)}
-            placeholder="Filter by email, institute, programme..."
-            className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs"
-          />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-lg font-semibold text-neutral-900">
+              Active assignments <span className="text-neutral-500">({activeRoles.length})</span>
+            </h3>
+            <input
+              type="search"
+              value={roleListFilter}
+              onChange={(e) => setRoleListFilter(e.target.value)}
+              placeholder="Filter by email, institute, programme..."
+              className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ['all', 'All'],
+                ['superadmin', 'Superadmin'],
+                ['institute_admin', 'Inst. Admin'],
+                ['moderator', 'Moderator'],
+                ['cr', 'CR'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setRoleKindFilter(id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  roleKindFilter === id
+                    ? 'bg-neutral-900 text-white dark:bg-emerald-600'
+                    : 'border border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-4 space-y-2">
           {activeRoles
             .filter((r) => {
+              if (roleKindFilter === 'superadmin' && !(r.role === 'admin' && !r.institute_id)) return false;
+              if (roleKindFilter === 'institute_admin' && !(r.role === 'admin' && r.institute_id)) return false;
+              if (roleKindFilter === 'moderator' && r.role !== 'moderator') return false;
+              if (roleKindFilter === 'cr' && r.role !== 'cr') return false;
               if (!roleListFilter.trim()) return true;
               const matchedUser = allSelectableUsers.find((u) => u.id === r.user_id);
               const instName = institutes.find((i) => i.id === r.institute_id)?.short_name ?? '';
@@ -2505,13 +2952,24 @@ export function AdminConsole({
                     Protected
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => revokeRole(r.id)}
-                    className="text-red-600 hover:underline"
-                  >
-                    Revoke
-                  </button>
+                  <div className="flex items-center gap-2.5">
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => updateRoleExpiry(r.id, r.valid_until)}
+                        className="text-neutral-600 hover:underline"
+                      >
+                        Expiry
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => revokeRole(r.id)}
+                      className="text-red-600 hover:underline"
+                    >
+                      Revoke
+                    </button>
+                  </div>
                 )}
               </div>
             );
@@ -2681,7 +3139,8 @@ export function AdminConsole({
           activePanel === 'resources' ||
           activePanel === 'audit' ||
           activePanel === 'maintenance' ||
-          activePanel === 'security') && (
+          activePanel === 'security' ||
+          activePanel === 'insights') && (
           <AdminOperationsPanel
             subjectOfferings={subjectOfferings}
             expiredSessionsCount={expiredSessionsCount}
@@ -2689,6 +3148,10 @@ export function AdminConsole({
           />
         )}
       </div>
+      <AdminActionModal
+        config={modalConfig}
+        onClose={() => setModalConfig(null)}
+      />
     </div>
   );
 }

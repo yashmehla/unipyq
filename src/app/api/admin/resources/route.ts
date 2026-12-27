@@ -8,6 +8,7 @@ import {
   hasModeratorOrAdminRole,
 } from '@/features/auth/permissions';
 import { getStorageProvider } from '@/features/storage';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { StorageProviderName, UserRoleRow } from '@/types/database';
 
 const patchResourceSchema = z.object({
@@ -108,6 +109,9 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -175,6 +179,9 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasAdminRole } from '@/features/auth/permissions';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { UserRoleRow } from '@/types/database';
 import type { User } from '@supabase/supabase-js';
 
@@ -165,6 +166,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const auth = await requireSuperAdminApi();
   if ('error' in auth) return auth.error;
 
@@ -212,6 +216,9 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const auth = await requireSuperAdminApi();
   if ('error' in auth) return auth.error;
 
@@ -344,6 +351,9 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const auth = await requireSuperAdminApi();
   if ('error' in auth) return auth.error;
 

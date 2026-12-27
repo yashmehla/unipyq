@@ -3,9 +3,12 @@ import { requireModeratorOrAdmin } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ModerationQueue } from '@/features/moderation/components/ModerationQueue';
 import { ResourceManager } from '@/features/moderation/components/ResourceManager';
+import { StaffWorkspaceNav } from '@/components/layout/StaffWorkspaceNav';
 import {
   canModerateInstitute,
   getActiveInstituteAdminScopes,
+  hasAdminConsoleRole,
+  hasAdminRole,
 } from '@/features/auth/permissions';
 import type { Resource } from '@/types/database';
 
@@ -98,8 +101,22 @@ export default async function ModerationPage() {
     return pA - pB;
   });
 
+  const canAdmin = hasAdminConsoleRole(roles);
+  const roleLabel = hasAdminRole(roles)
+    ? 'Superadmin'
+    : canModerateGlobally
+      ? 'Global Moderator'
+      : 'Institute Admin';
+
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <StaffWorkspaceNav
+        current="moderation"
+        canAdmin={canAdmin}
+        canModerate={true}
+        canUpload={true}
+        roleLabel={roleLabel}
+      />
       <h1 className="text-2xl font-semibold text-neutral-900">
         Moderation Queue
       </h1>

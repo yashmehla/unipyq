@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  Activity,
   Ban,
   CheckCircle2,
   Download,
@@ -16,8 +17,13 @@ import {
   Users,
   FileSearch,
   ScrollText,
+  X,
   XCircle,
 } from 'lucide-react';
+import {
+  AdminActionModal,
+  type AdminActionModalConfig,
+} from './AdminActionModal';
 
 interface OfferingSummary {
   id: string;
@@ -43,6 +49,7 @@ interface AdminUserRow {
 interface AuditLogRow {
   id: string;
   actor_user_id: string | null;
+  actor_email?: string | null;
   action: string;
   entity_type: string;
   entity_id: string | null;
@@ -61,7 +68,49 @@ interface ResourceSearchRow {
   created_at: string;
 }
 
-export type OpTab = 'users' | 'resources' | 'audit' | 'maintenance' | 'security';
+export type OpTab =
+  | 'users'
+  | 'resources'
+  | 'audit'
+  | 'maintenance'
+  | 'security'
+  | 'insights';
+
+interface InsightsData {
+  totalResources: number;
+  statusCounts: {
+    approved: number;
+    pending: number;
+    rejected: number;
+    removed: number;
+  };
+  storageByProvider: { provider: string; count: number; bytes: number }[];
+  googleDriveCount: number;
+  youtubeCount: number;
+  duplicates: {
+    hash: string;
+    items: { id: string; title: string; subject_code: string; status: string }[];
+  }[];
+  topContributors: {
+    user_id: string;
+    email: string;
+    approved: number;
+    pending: number;
+    removed: number;
+    total: number;
+  }[];
+  studentRequests: {
+    id: string;
+    subject_offering_id: string | null;
+    subject_code: string;
+    resource_type: string;
+    note: string;
+    requester_email: string;
+    created_at: string;
+    fulfilled: boolean;
+  }[];
+  truncated?: boolean;
+}
 
 interface RateLimitRow {
   key: string;
@@ -143,6 +192,10 @@ export function AdminOperationsPanel({
   const [securityLoaded, setSecurityLoaded] = useState(false);
   const [securityBusy, setSecurityBusy] = useState(false);
 
+  // Insights state
+  const [insights, setInsights] = useState<InsightsData | null>(null);
+  const [insightsBusy, setInsightsBusy] = useState(false);
+
   // Resources search state
   const [resQuery, setResQuery] = useState('');
   const [resStatus, setResStatus] = useState('');
@@ -167,6 +220,22 @@ export function AdminOperationsPanel({
   const [targetOfferingId, setTargetOfferingId] = useState('');
   const [mergeNotes, setMergeNotes] = useState('');
   const [mergeBusy, setMergeBusy] = useState(false);
+  const [modalConfig, setModalConfig] = useState<AdminActionModalConfig | null>(null);
+
+  useEffect(() => {
+    if (activeTab === 'users' && !usersLoaded && !userBusy) {
+      void searchUsers(1);
+    } else if (activeTab === 'resources' && !resLoaded && !resBusy) {
+      void searchResources(1);
+    } else if (activeTab === 'audit' && !auditLoaded && !auditBusy) {
+      void fetchAuditLogs();
+    } else if (activeTab === 'security' && !securityLoaded && !securityBusy) {
+      void loadSecurityTelemetry();
+    } else if (activeTab === 'insights' && !insights && !insightsBusy) {
+      void loadInsights();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   async function searchUsers(page = 1) {
     setUserBusy(true);
@@ -233,47 +302,45 @@ export function AdminOperationsPanel({
     }
   }
 
-  async function handleDeleteUser(userId: string, email: string) {
-    if (!window.confirm(`Permanently delete account ${email}? This cannot be undone.`)) {
-      return;
-    }
-    setUserBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/admin/users', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setFeedback({ message: json.error ?? 'Failed to delete user', isError: true });
-      } else {
-        setFeedback({ message: `Deleted account ${email}.`, isError: false });
-        setUsers((prev) => prev.filter((u) => u.id !== userId));
-      }
-    } catch {
-      setFeedback({ message: 'Network error while deleting user', isError: true });
-    } finally {
-      setUserBusy(false);
-    }
+  function handleDeleteUser(userId: string, email: string) {
+    setModalConfig({
+      title: 'Delete User Account',
+      description: `This permanently deletes ${email} along with their profile, bookmarks, and roles. Academic uploads remain intact.`,
+      confirmLabel: 'Delete Account',
+      tone: 'danger',
+      requireTextMatch: email,
+      onConfirm: async () => {
+        setUserBusy(true);
+        setFeedback(null);
+        try {
+          const res = await fetch('/api/admin/users', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: userId }),
+          });
+          const json = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            setFeedback({ message: json.error ?? 'Failed to delete user', isError: true });
+          } else {
+            setFeedback({ message: `Deleted account ${email}.`, isError: false });
+            setUsers((prev) => prev.filter((u) => u.id !== userId));
+          }
+        } catch {
+          setFeedback({ message: 'Network error while deleting user', isError: true });
+        } finally {
+          setUserBusy(false);
+        }
+      },
+    });
   }
 
-  async function handleUserAction(
+  async function executeUserAction(
     userId: string,
     email: string,
     action: 'ban' | 'unban' | 'confirm_email' | 'generate_recovery',
-    duration?: '24h' | '7d' | '30d' | '876000h'
+    duration?: '24h' | '7d' | '30d' | '876000h',
+    reason?: string
   ) {
-    let reason: string | undefined;
-    if (action === 'ban') {
-      const input = window.prompt(
-        `Suspend ${email} for ${duration}? Enter reason (optional):`
-      );
-      if (input === null) return;
-      reason = input.trim() || undefined;
-    }
-
     setUserBusy(true);
     setFeedback(null);
     setRecoveryLink(null);
@@ -304,7 +371,7 @@ export function AdminOperationsPanel({
         setFeedback({
           message:
             action === 'ban'
-              ? `Suspended ${email} (${duration}).`
+              ? `Suspended ${email} (${duration === '876000h' ? 'permanent' : duration}).`
               : action === 'unban'
                 ? `Lifted suspension for ${email}.`
                 : `Confirmed email for ${email}.`,
@@ -319,26 +386,38 @@ export function AdminOperationsPanel({
     }
   }
 
-  async function handleResourceAction(
+  function handleUserAction(
+    userId: string,
+    email: string,
+    action: 'ban' | 'unban' | 'confirm_email' | 'generate_recovery',
+    duration?: '24h' | '7d' | '30d' | '876000h'
+  ) {
+    if (action === 'ban') {
+      setModalConfig({
+        title: `Suspend ${email}`,
+        description:
+          'Choose how long to suspend this account. Suspended users cannot sign in until the duration expires or an admin unbans them.',
+        confirmLabel: 'Suspend User',
+        tone: 'warning',
+        showDurationSelect: true,
+        initialDuration: duration ?? '7d',
+        showReasonInput: true,
+        reasonPlaceholder: 'Reason for suspension (recorded in audit logs)...',
+        onConfirm: async ({ duration: chosenDuration, reason }) => {
+          await executeUserAction(userId, email, 'ban', chosenDuration, reason || undefined);
+        },
+      });
+      return;
+    }
+    void executeUserAction(userId, email, action, duration);
+  }
+
+  async function executeResourceAction(
     resourceId: string,
     title: string,
-    action: 'approve' | 'remove' | 'restore' | 'delete'
+    action: 'approve' | 'remove' | 'restore' | 'delete',
+    reason?: string
   ) {
-    let reason: string | undefined;
-    if (action === 'remove') {
-      const input = window.prompt(`Remove "${title}"? Enter removal reason:`);
-      if (input === null) return;
-      reason = input.trim() || 'Removed by Superadmin';
-    } else if (action === 'delete') {
-      if (
-        !window.confirm(
-          `Permanently delete "${title}" and its stored file? This cannot be undone.`
-        )
-      ) {
-        return;
-      }
-    }
-
     setResBusy(true);
     setFeedback(null);
     try {
@@ -372,6 +451,42 @@ export function AdminOperationsPanel({
     } finally {
       setResBusy(false);
     }
+  }
+
+  function handleResourceAction(
+    resourceId: string,
+    title: string,
+    action: 'approve' | 'remove' | 'restore' | 'delete'
+  ) {
+    if (action === 'remove') {
+      setModalConfig({
+        title: 'Remove Resource',
+        description: `Hide "${title}" from public view. You can restore it later from Resource Search.`,
+        confirmLabel: 'Remove Resource',
+        tone: 'warning',
+        showReasonInput: true,
+        reasonRequired: true,
+        reasonPlaceholder: 'Reason for removal (e.g. wrong paper, copyright, unreadable)...',
+        onConfirm: async ({ reason }) => {
+          await executeResourceAction(resourceId, title, 'remove', reason || 'Removed by Superadmin');
+        },
+      });
+      return;
+    }
+    if (action === 'delete') {
+      setModalConfig({
+        title: 'Permanently Delete Resource',
+        description: `This permanently deletes "${title}" and its stored PDF object. This action cannot be undone.`,
+        confirmLabel: 'Delete Permanently',
+        tone: 'danger',
+        requireTextMatch: 'DELETE',
+        onConfirm: async () => {
+          await executeResourceAction(resourceId, title, 'delete');
+        },
+      });
+      return;
+    }
+    void executeResourceAction(resourceId, title, action);
   }
 
   async function loadSecurityTelemetry() {
@@ -443,17 +558,12 @@ export function AdminOperationsPanel({
     }
   }
 
-  async function resolveReport(
+  async function executeResolveReport(
     reportId: string,
     status: 'resolved' | 'dismissed',
-    removeResource: boolean
+    removeResource: boolean,
+    notes?: string
   ) {
-    let notes: string | undefined;
-    if (removeResource) {
-      const input = window.prompt('Enter takedown reason for this reported resource:');
-      if (input === null) return;
-      notes = input.trim() || 'Removed due to user report';
-    }
     setSecurityBusy(true);
     setFeedback(null);
     try {
@@ -491,6 +601,35 @@ export function AdminOperationsPanel({
     } finally {
       setSecurityBusy(false);
     }
+  }
+
+  function resolveReport(
+    reportId: string,
+    status: 'resolved' | 'dismissed',
+    removeResource: boolean
+  ) {
+    if (removeResource) {
+      setModalConfig({
+        title: 'Takedown & Resolve Report',
+        description:
+          'This removes the reported resource from public view and marks the report resolved.',
+        confirmLabel: 'Takedown & Resolve',
+        tone: 'danger',
+        showReasonInput: true,
+        reasonRequired: true,
+        reasonPlaceholder: 'Enter takedown reason for audit logs...',
+        onConfirm: async ({ reason }) => {
+          await executeResolveReport(
+            reportId,
+            status,
+            true,
+            reason || 'Removed due to user report'
+          );
+        },
+      });
+      return;
+    }
+    void executeResolveReport(reportId, status, false);
   }
 
   async function handleInstituteRequest(
@@ -532,6 +671,107 @@ export function AdminOperationsPanel({
       });
     } finally {
       setSecurityBusy(false);
+    }
+  }
+
+  async function loadInsights() {
+    setInsightsBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/insights');
+      const json = (await res.json()) as InsightsData & { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          message: json.error ?? 'Could not load insights',
+          isError: true,
+        });
+      } else {
+        setInsights(json);
+      }
+    } catch {
+      setFeedback({
+        message: 'Network error loading insights',
+        isError: true,
+      });
+    } finally {
+      setInsightsBusy(false);
+    }
+  }
+
+  function bulkTakedownUser(userId: string, email: string) {
+    setModalConfig({
+      title: `Bulk Takedown: ${email}`,
+      description:
+        'This marks all approved and pending uploads by this user as removed. This is logged in the audit trail.',
+      confirmLabel: 'Remove All Uploads',
+      tone: 'danger',
+      showReasonInput: true,
+      reasonRequired: true,
+      reasonPlaceholder: 'Enter reason for bulk takedown (e.g. spam or copyright violation)...',
+      onConfirm: async ({ reason }) => {
+        setInsightsBusy(true);
+        setFeedback(null);
+        try {
+          const res = await fetch('/api/admin/insights', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'bulk_takedown_user',
+              user_id: userId,
+              reason,
+            }),
+          });
+          const json = (await res.json()) as {
+            removedCount?: number;
+            error?: string;
+          };
+          if (!res.ok) {
+            setFeedback({
+              message: json.error ?? 'Bulk takedown failed',
+              isError: true,
+            });
+          } else {
+            setFeedback({
+              message: `Removed ${json.removedCount ?? 0} uploads by ${email}.`,
+              isError: false,
+            });
+            await loadInsights();
+          }
+        } catch {
+          setFeedback({ message: 'Network error during takedown', isError: true });
+        } finally {
+          setInsightsBusy(false);
+        }
+      },
+    });
+  }
+
+  async function dismissStudentRequest(requestId: string) {
+    setInsightsBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/insights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'dismiss_request',
+          request_id: requestId,
+        }),
+      });
+      if (res.ok) {
+        setFeedback({ message: 'Student request dismissed.', isError: false });
+        await loadInsights();
+      } else {
+        const json = (await res.json()) as { error?: string };
+        setFeedback({
+          message: json.error ?? 'Could not dismiss request',
+          isError: true,
+        });
+      }
+    } catch {
+      setFeedback({ message: 'Network error dismissing request', isError: true });
+    } finally {
+      setInsightsBusy(false);
     }
   }
 
@@ -688,6 +928,10 @@ export function AdminOperationsPanel({
       title: 'Security Telemetry & Open Reports',
       subtitle: 'Monitor failed admin logins, active rate limits, and resolve user reports.',
     },
+    insights: {
+      title: 'Insights, Storage Health & Student Requests',
+      subtitle: 'Check storage usage, duplicate files, contributor stats, paper requests, and catalogue backups.',
+    },
   };
 
   return (
@@ -712,6 +956,7 @@ export function AdminOperationsPanel({
             ['audit', 'Audit Logs', ScrollText],
             ['maintenance', 'Cleanup & Merge', GitMerge],
             ['security', 'Security & Reports', ShieldAlert],
+            ['insights', 'Insights & Health', Activity],
           ] as const).map(([id, label, Icon]) => (
             <button
               key={id}
@@ -732,16 +977,24 @@ export function AdminOperationsPanel({
       </div>
 
       {feedback && (
-        <p
+        <div
           role="alert"
-          className={`mt-4 rounded-lg border px-3 py-2 text-xs ${
+          className={`mt-4 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
             feedback.isError
               ? 'border-red-200 bg-red-50 text-red-800'
               : 'border-green-200 bg-green-50 text-green-800'
           }`}
         >
-          {feedback.message}
-        </p>
+          <span>{feedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Dismiss notification"
+            className="rounded p-0.5 opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
       {activeTab === 'users' && (
@@ -940,7 +1193,7 @@ export function AdminOperationsPanel({
                                   className="inline-flex items-center gap-1 rounded border border-amber-200 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50"
                                 >
                                   <Ban className="h-3 w-3" />
-                                  Ban 7d
+                                  Suspend
                                 </button>
                               )}
                               <button
@@ -1204,12 +1457,13 @@ export function AdminOperationsPanel({
                     <th className="px-3 py-2 font-medium">Action</th>
                     <th className="px-3 py-2 font-medium">Entity</th>
                     <th className="px-3 py-2 font-medium">Actor</th>
+                    <th className="px-3 py-2 font-medium">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
                   {auditLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-4 text-center text-neutral-500">
+                      <td colSpan={5} className="px-3 py-4 text-center text-neutral-500">
                         No audit entries matched.
                       </td>
                     </tr>
@@ -1226,8 +1480,12 @@ export function AdminOperationsPanel({
                           {log.entity_type}
                           {log.entity_id ? ` (${log.entity_id.slice(0, 8)})` : ''}
                         </td>
-                        <td className="px-3 py-2 font-mono text-neutral-500">
-                          {log.actor_user_id ? log.actor_user_id.slice(0, 8) : 'system'}
+                        <td className="px-3 py-2 text-neutral-600">
+                          {log.actor_email ??
+                            (log.actor_user_id ? log.actor_user_id.slice(0, 8) : 'system')}
+                        </td>
+                        <td className="max-w-xs truncate px-3 py-2 font-mono text-[11px] text-neutral-500">
+                          {log.metadata ? JSON.stringify(log.metadata) : '-'}
                         </td>
                       </tr>
                     ))
@@ -1541,6 +1799,243 @@ export function AdminOperationsPanel({
           )}
         </div>
       )}
+
+      {activeTab === 'insights' && (
+        <div className="mt-5 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={insightsBusy}
+              onClick={loadInsights}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <Activity className="h-3.5 w-3.5" />
+              {insights ? 'Refresh Insights' : 'Load Insights & Storage Health'}
+            </button>
+            <a
+              href="/api/admin/export-catalogue"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Catalogue Backup (JSON)
+            </a>
+          </div>
+
+          {insights && (
+            <div className="space-y-6">
+              {insights.truncated && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Showing analytics across the first 5,000 resources.
+                </p>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
+                  <p className="text-[11px] font-medium text-neutral-500">Approved</p>
+                  <p className="mt-1 text-xl font-semibold text-green-700">
+                    {insights.statusCounts.approved}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
+                  <p className="text-[11px] font-medium text-neutral-500">Pending</p>
+                  <p className="mt-1 text-xl font-semibold text-amber-700">
+                    {insights.statusCounts.pending}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
+                  <p className="text-[11px] font-medium text-neutral-500">Rejected / Removed</p>
+                  <p className="mt-1 text-xl font-semibold text-red-700">
+                    {insights.statusCounts.rejected + insights.statusCounts.removed}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
+                  <p className="text-[11px] font-medium text-neutral-500">External Links</p>
+                  <p className="mt-1 text-xs font-medium text-neutral-800">
+                    Drive: {insights.googleDriveCount} &middot; YouTube: {insights.youtubeCount}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-900">
+                    Storage Breakdown by Provider
+                  </h3>
+                  <div className="mt-2 overflow-x-auto rounded-xl border border-neutral-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-neutral-50 text-neutral-600">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Provider</th>
+                          <th className="px-3 py-2 font-medium">Items</th>
+                          <th className="px-3 py-2 font-medium">Stored Size</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200">
+                        {insights.storageByProvider.map((p) => (
+                          <tr key={p.provider}>
+                            <td className="px-3 py-2 font-mono font-medium text-neutral-900">
+                              {p.provider}
+                            </td>
+                            <td className="px-3 py-2 text-neutral-700">{p.count}</td>
+                            <td className="px-3 py-2 text-neutral-600">
+                              {p.bytes > 0
+                                ? `${(p.bytes / (1024 * 1024)).toFixed(2)} MB`
+                                : 'External / N/A'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-900">
+                    Duplicate File Hashes ({insights.duplicates.length})
+                  </h3>
+                  {insights.duplicates.length === 0 ? (
+                    <p className="mt-2 text-xs text-neutral-500">
+                      No duplicate SHA-256 uploads detected.
+                    </p>
+                  ) : (
+                    <div className="mt-2 max-h-60 space-y-2 overflow-y-auto">
+                      {insights.duplicates.map((dup) => (
+                        <div
+                          key={dup.hash}
+                          className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs"
+                        >
+                          <p className="font-mono text-[11px] font-semibold text-amber-900">
+                            Hash {dup.hash}... ({dup.items.length} copies)
+                          </p>
+                          <ul className="mt-1 space-y-0.5 text-neutral-700">
+                            {dup.items.map((item) => (
+                              <li key={item.id}>
+                                <Link
+                                  href={`/test/resources/${item.id}`}
+                                  target="_blank"
+                                  className="hover:underline"
+                                >
+                                  {item.subject_code}: {item.title} ({item.status})
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">
+                  Student Paper Requests ({insights.studentRequests.length})
+                </h3>
+                {insights.studentRequests.length === 0 ? (
+                  <p className="mt-2 text-xs text-neutral-500">
+                    No open student paper requests.
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {insights.studentRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded bg-neutral-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-neutral-800">
+                              {req.subject_code}
+                            </span>
+                            <span className="uppercase text-neutral-500">
+                              {req.resource_type}
+                            </span>
+                            {req.fulfilled ? (
+                              <span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold text-green-800">
+                                Fulfilled
+                              </span>
+                            ) : (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                Open
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-neutral-800">{req.note}</p>
+                          <p className="mt-0.5 text-[11px] text-neutral-500">
+                            {req.requester_email} &middot;{' '}
+                            {new Date(req.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href="/test/upload"
+                            className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100"
+                          >
+                            Upload
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={insightsBusy}
+                            onClick={() => dismissStudentRequest(req.id)}
+                            className="rounded border border-neutral-200 bg-white px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">
+                  Top Contributors ({insights.topContributors.length})
+                </h3>
+                <div className="mt-2 overflow-x-auto rounded-xl border border-neutral-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-neutral-50 text-neutral-600">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Contributor</th>
+                        <th className="px-3 py-2 font-medium">Approved</th>
+                        <th className="px-3 py-2 font-medium">Pending</th>
+                        <th className="px-3 py-2 font-medium">Removed / Rejected</th>
+                        <th className="px-3 py-2 font-medium text-right">Moderation</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-200">
+                      {insights.topContributors.map((c) => (
+                        <tr key={c.user_id}>
+                          <td className="px-3 py-2 font-medium text-neutral-900">
+                            {c.email}
+                          </td>
+                          <td className="px-3 py-2 text-green-700">{c.approved}</td>
+                          <td className="px-3 py-2 text-amber-700">{c.pending}</td>
+                          <td className="px-3 py-2 text-red-700">{c.removed}</td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              disabled={insightsBusy || c.approved + c.pending === 0}
+                              onClick={() => bulkTakedownUser(c.user_id, c.email)}
+                              className="rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                            >
+                              Takedown All
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <AdminActionModal
+        config={modalConfig}
+        onClose={() => setModalConfig(null)}
+      />
     </section>
   );
 }

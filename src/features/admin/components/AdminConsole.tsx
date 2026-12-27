@@ -13,8 +13,10 @@ import {
   LayoutDashboard,
   ScrollText,
   Settings,
+  Shield,
   ShieldAlert,
   ShieldCheck,
+  Upload,
   Users,
 } from 'lucide-react';
 import {
@@ -987,95 +989,122 @@ export function AdminConsole({
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[240px_1fr]">
+    <div className="grid items-start gap-8 lg:grid-cols-[224px_minmax(0,1fr)]">
       <aside
         aria-label="Admin dashboard navigation"
-        className="rounded-2xl border border-neutral-200 bg-white p-3 lg:sticky lg:top-6"
+        className="space-y-5 lg:sticky lg:top-24 lg:border-r lg:border-neutral-200 lg:pr-5"
       >
-        <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-          {isSuperAdmin ? 'Command' : 'Institute Workspace'}
-        </p>
-        <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-          <button
-            type="button"
-            aria-current={activePanel === 'overview' ? 'page' : undefined}
-            onClick={() => goToPanel('overview')}
-            className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
-              activePanel === 'overview'
-                ? 'bg-emerald-700 text-white'
-                : 'text-neutral-700 hover:bg-neutral-100'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <LayoutDashboard className="h-4 w-4 shrink-0" />
-              <span>{isSuperAdmin ? 'Command overview' : 'Institute overview'}</span>
-            </span>
-          </button>
-          {(
-            [
-              {
-                id: 'institutions',
-                label: isSuperAdmin ? 'Universities & colleges' : 'Institute settings',
-                badge: String(institutes.length),
-                icon: Building2,
-              },
-              {
-                id: 'catalogue',
-                label: 'Academic catalogue',
-                badge: String(subjectOfferings.length),
-                icon: BookOpen,
-              },
-              {
-                id: 'access',
-                label: isSuperAdmin ? 'Roles & hierarchy' : 'CR assignments',
-                badge: String(activeRoles.length),
-                icon: ShieldCheck,
-              },
-            ] as const
-          ).map(({ id, label, badge, icon: Icon }) => (
+        <div>
+          <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+            Directory
+          </p>
+          <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             <button
-              key={id}
               type="button"
-              aria-current={activePanel === id ? 'page' : undefined}
-              onClick={() => goToPanel(id)}
-              className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
-                activePanel === id
-                  ? 'bg-emerald-700 text-white'
-                  : 'text-neutral-700 hover:bg-neutral-100'
+              aria-current={activePanel === 'overview' ? 'page' : undefined}
+              onClick={() => goToPanel('overview')}
+              className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition lg:w-full ${
+                activePanel === 'overview'
+                  ? 'bg-neutral-100 font-semibold text-neutral-950 dark:bg-neutral-800 dark:text-white'
+                  : 'text-neutral-600 hover:bg-neutral-100/70 hover:text-neutral-900'
               }`}
             >
               <span className="flex items-center gap-2">
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{label}</span>
-              </span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                  activePanel === id
-                    ? 'bg-white/20 text-white'
-                    : 'bg-neutral-100 text-neutral-600'
-                }`}
-              >
-                {badge}
+                <LayoutDashboard className="h-4 w-4 shrink-0" />
+                <span>Overview</span>
               </span>
             </button>
-          ))}
-        </nav>
+            {(
+              [
+                {
+                  id: 'institutions',
+                  label: isSuperAdmin ? 'Institutions' : 'Institute profile',
+                  badge: String(institutes.length),
+                  icon: Building2,
+                },
+                {
+                  id: 'catalogue',
+                  label: 'Catalogue',
+                  badge: String(subjectOfferings.length),
+                  icon: BookOpen,
+                },
+                {
+                  id: 'access',
+                  label: isSuperAdmin ? 'Roles & access' : 'CR assignments',
+                  badge: String(activeRoles.length),
+                  icon: ShieldCheck,
+                },
+              ] as const
+            ).map(({ id, label, badge, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={activePanel === id ? 'page' : undefined}
+                onClick={() => goToPanel(id)}
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition lg:w-full ${
+                  activePanel === id
+                    ? 'bg-neutral-100 font-semibold text-neutral-950 dark:bg-neutral-800 dark:text-white'
+                    : 'text-neutral-600 hover:bg-neutral-100/70 hover:text-neutral-900'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </span>
+                <span className="text-[11px] tabular-nums text-neutral-400">
+                  {badge}
+                </span>
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div>
+          <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+            Content
+          </p>
+          <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+            <Link
+              href="/test/moderation"
+              className="flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-neutral-600 transition hover:bg-neutral-100/70 hover:text-neutral-900 lg:w-full"
+            >
+              <span className="flex items-center gap-2">
+                <Shield className="h-4 w-4 shrink-0" />
+                <span>Moderation queue</span>
+              </span>
+              {stats.pendingResources > 0 && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800">
+                  {stats.pendingResources}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/test/upload"
+              className="flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-neutral-600 transition hover:bg-neutral-100/70 hover:text-neutral-900 lg:w-full"
+            >
+              <span className="flex items-center gap-2">
+                <Upload className="h-4 w-4 shrink-0" />
+                <span>Upload material</span>
+              </span>
+            </Link>
+          </nav>
+        </div>
 
         {isSuperAdmin && (
-          <>
-            <p className="mt-4 px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-              Superadmin Tools
+          <div>
+            <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+              System
             </p>
             <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
               {(
                 [
-                  { id: 'users', label: 'User accounts', icon: Users, alertCount: 0 },
-                  { id: 'resources', label: 'Resource search', icon: FileSearch, alertCount: 0 },
+                  { id: 'users', label: 'Users', icon: Users, alertCount: 0 },
+                  { id: 'resources', label: 'Resources', icon: FileSearch, alertCount: 0 },
                   { id: 'insights', label: 'Insights & health', icon: Activity, alertCount: 0 },
-                  { id: 'audit', label: 'Audit logs & export', icon: ScrollText, alertCount: 0 },
-                  { id: 'maintenance', label: 'Cleanup & merge', icon: GitMerge, alertCount: stats.expiredSessions },
                   { id: 'security', label: 'Security & reports', icon: ShieldAlert, alertCount: stats.openReports },
-                  { id: 'settings', label: 'Platform settings', icon: Settings, alertCount: 0 },
+                  { id: 'audit', label: 'Audit logs', icon: ScrollText, alertCount: 0 },
+                  { id: 'maintenance', label: 'Cleanup & merge', icon: GitMerge, alertCount: stats.expiredSessions },
+                  { id: 'settings', label: 'Settings', icon: Settings, alertCount: 0 },
                 ] as const
               ).map(({ id, label, icon: Icon, alertCount }) => (
                 <button
@@ -1083,10 +1112,10 @@ export function AdminConsole({
                   type="button"
                   aria-current={activePanel === id ? 'page' : undefined}
                   onClick={() => goToPanel(id)}
-                  className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition lg:w-full ${
+                  className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition lg:w-full ${
                     activePanel === id
-                      ? 'bg-emerald-700 text-white'
-                      : 'text-neutral-700 hover:bg-neutral-100'
+                      ? 'bg-neutral-100 font-semibold text-neutral-950 dark:bg-neutral-800 dark:text-white'
+                      : 'text-neutral-600 hover:bg-neutral-100/70 hover:text-neutral-900'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -1095,12 +1124,10 @@ export function AdminConsole({
                   </span>
                   {alertCount > 0 && (
                     <span
-                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                        activePanel === id
-                          ? 'bg-white/20 text-white'
-                          : id === 'security'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-800'
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        id === 'security'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-amber-100 text-amber-800'
                       }`}
                     >
                       {alertCount}
@@ -1109,7 +1136,7 @@ export function AdminConsole({
                 </button>
               ))}
             </nav>
-          </>
+          </div>
         )}
       </aside>
 
@@ -1141,7 +1168,7 @@ export function AdminConsole({
             </Link>
             <button
               type="button"
-              onClick={() => setActivePanel('access')}
+              onClick={() => goToPanel('access')}
               className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-emerald-500"
             >
               <p className="text-xs font-medium text-neutral-500">Active CRs</p>
@@ -1156,7 +1183,7 @@ export function AdminConsole({
               <>
                 <button
                   type="button"
-                  onClick={() => setActivePanel('security')}
+                  onClick={() => goToPanel('security')}
                   className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-red-400"
                 >
                   <p className="text-xs font-medium text-neutral-500">Open Reports</p>
@@ -1169,7 +1196,7 @@ export function AdminConsole({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActivePanel('maintenance')}
+                  onClick={() => goToPanel('maintenance')}
                   className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-emerald-500"
                 >
                   <p className="text-xs font-medium text-neutral-500">Expired Sessions</p>
@@ -1197,7 +1224,7 @@ export function AdminConsole({
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <button
                 type="button"
-                onClick={() => setActivePanel('institutions')}
+                onClick={() => goToPanel('institutions')}
                 className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
               >
                 <div>
@@ -1217,7 +1244,7 @@ export function AdminConsole({
 
               <button
                 type="button"
-                onClick={() => setActivePanel('catalogue')}
+                onClick={() => goToPanel('catalogue')}
                 className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
               >
                 <div>
@@ -1235,7 +1262,7 @@ export function AdminConsole({
 
               <button
                 type="button"
-                onClick={() => setActivePanel('access')}
+                onClick={() => goToPanel('access')}
                 className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
               >
                 <div>
@@ -1274,7 +1301,7 @@ export function AdminConsole({
                 <>
                   <button
                     type="button"
-                    onClick={() => setActivePanel('security')}
+                    onClick={() => goToPanel('security')}
                     className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
                   >
                     <div>
@@ -1292,7 +1319,7 @@ export function AdminConsole({
 
                   <button
                     type="button"
-                    onClick={() => setActivePanel('settings')}
+                    onClick={() => goToPanel('settings')}
                     className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
                   >
                     <div>
@@ -1310,7 +1337,7 @@ export function AdminConsole({
 
                   <button
                     type="button"
-                    onClick={() => setActivePanel('insights')}
+                    onClick={() => goToPanel('insights')}
                     className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
                   >
                     <div>
@@ -1355,7 +1382,7 @@ export function AdminConsole({
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setActivePanel('audit')}
+                  onClick={() => goToPanel('audit')}
                   className="text-xs font-medium text-emerald-700 hover:underline"
                 >
                   Full audit logs &rarr;

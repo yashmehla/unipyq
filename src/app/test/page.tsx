@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Search } from 'lucide-react';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import { getUniversities } from '@/features/catalogue/queries';
 import { getInstitutionLogos } from '@/lib/platform-settings';
 import { LoggedInHomeSection } from '@/features/student/components/LoggedInHomeSection';
@@ -121,7 +122,7 @@ export default async function HomePage() {
                         {u.short_name}
                       </span>
                     </div>
-                    <ArrowRight className="h-4 w-4 text-neutral-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-600" />
+                    <LinkPendingArrow className="h-4 w-4 text-neutral-400 group-hover:text-emerald-600" />
                   </div>
                   <h3 className="mt-2.5 font-medium text-neutral-900">
                     {u.name}

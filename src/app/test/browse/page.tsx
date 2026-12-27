@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import { getUniversities } from '@/features/catalogue/queries';
 import { getInstitutionLogos } from '@/lib/platform-settings';
 
@@ -69,7 +70,7 @@ export default async function BrowseUniversitiesPage() {
               </div>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                 View institutes
-                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                <LinkPendingArrow className="h-3.5 w-3.5" />
               </span>
             </Link>
           ))}

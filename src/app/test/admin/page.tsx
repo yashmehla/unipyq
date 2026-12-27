@@ -4,7 +4,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlatformControlsFresh, getInstitutionLogosFresh } from '@/lib/platform-settings';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
 import { AdminSignOutButton } from '@/features/admin/components/AdminSignOutButton';
-import { StaffWorkspaceNav } from '@/components/layout/StaffWorkspaceNav';
 import type {
   Institute,
   Programme,
@@ -224,78 +223,43 @@ export default async function AdminPage() {
     | undefined) ?? { enabled: false, threshold: 10 };
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <StaffWorkspaceNav
-        current="admin"
-        canAdmin={true}
-        canModerate={true}
-        canUpload={true}
-        roleLabel={isSuperAdmin ? 'Superadmin' : 'Institute Admin'}
-      />
-      <header
-        className={`mb-6 rounded-2xl px-6 py-6 text-white sm:px-8 ${
-          isSuperAdmin
-            ? 'bg-neutral-950 border border-neutral-800'
-            : 'bg-emerald-950 border border-emerald-900'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
-                isSuperAdmin
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-white/15 text-emerald-200'
-              }`}
-            >
-              {isSuperAdmin ? 'Superadmin Command' : 'Institute Workspace'}
+    <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-neutral-950">
+              {isSuperAdmin ? 'Admin' : 'Manage'}
+            </h1>
+            <span className="rounded-md border border-neutral-200 bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+              {isSuperAdmin
+                ? 'Superadmin'
+                : instituteRows.map((i) => i.short_name).join(', ') || 'Institute'}
             </span>
             {isSuperAdmin && platformControls?.maintenance_mode && (
-              <span className="rounded-md bg-red-500/25 px-2 py-0.5 text-[11px] font-semibold text-red-200">
-                Maintenance Mode Active
+              <span className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                Maintenance Mode
               </span>
             )}
             {isSuperAdmin && platformControls?.uploads_paused && !platformControls?.maintenance_mode && (
-              <span className="rounded-md bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+              <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                 Uploads Paused
               </span>
             )}
           </div>
-          <AdminSignOutButton />
+          <p className="mt-0.5 text-xs text-neutral-500">
+            {isSuperAdmin
+              ? 'Institutions, academic catalogue, access control, moderation, security, and settings.'
+              : 'Manage your institute’s subjects, CR assignments, uploads, and review queue.'}
+          </p>
         </div>
-
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              {isSuperAdmin
-                ? 'Platform Control Center'
-                : `${instituteRows.map((i) => i.short_name).join(', ') || 'Institute'} Admin`}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-neutral-300">
-              {isSuperAdmin
-                ? 'Centralized oversight for institutions, academic catalogue, user security, reports, and platform controls.'
-                : 'Manage your institute’s semesters, subjects, Class Representatives (CRs), and pending submissions.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/test/moderation"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
-            >
-              <span>Moderation Queue</span>
-              {(pendingResourcesCount ?? 0) > 0 && (
-                <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-neutral-950">
-                  {pendingResourcesCount}
-                </span>
-              )}
-            </Link>
-            <Link
-              href="/test/upload"
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
-            >
-              + Publish Material
-            </Link>
-          </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/test/upload"
+            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-700"
+          >
+            + Upload
+          </Link>
+          <AdminSignOutButton />
         </div>
       </header>
 

@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ArrowRight, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import {
   getInstituteBySlug,
   getProgrammesByUniversity,
@@ -33,10 +34,11 @@ export default async function InstitutePage({ params }: Props) {
   const university = await getUniversityBySlug(universitySlug);
   if (!university) notFound();
 
-  const institute = await getInstituteBySlug(university.id, instituteSlug);
+  const [institute, programmes] = await Promise.all([
+    getInstituteBySlug(university.id, instituteSlug),
+    getProgrammesByUniversity(university.id),
+  ]);
   if (!institute) notFound();
-
-  const programmes = await getProgrammesByUniversity(university.id);
 
   return (
     <main className="animate-page-in mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -81,7 +83,7 @@ export default async function InstitutePage({ params }: Props) {
               </div>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                 View semesters
-                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                <LinkPendingArrow className="h-3.5 w-3.5" />
               </span>
             </Link>
           ))}

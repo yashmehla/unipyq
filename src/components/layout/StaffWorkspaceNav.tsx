@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Shield, ShieldCheck, Upload } from 'lucide-react';
+import { Shield, ShieldCheck, SlidersHorizontal, Upload } from 'lucide-react';
 
 interface StaffWorkspaceNavProps {
   current: 'admin' | 'moderation' | 'upload';
@@ -16,23 +16,29 @@ export function StaffWorkspaceNav({
   canUpload,
   roleLabel,
 }: StaffWorkspaceNavProps) {
+  const isSuperAdmin = roleLabel.toLowerCase().includes('superadmin');
   const items = [
     canAdmin
-      ? { id: 'admin' as const, label: 'Admin Console', href: '/test/admin', icon: ShieldCheck }
+      ? {
+          id: 'admin' as const,
+          label: isSuperAdmin ? 'Admin' : 'Manage',
+          href: '/test/admin',
+          icon: isSuperAdmin ? ShieldCheck : SlidersHorizontal,
+        }
       : null,
     canModerate
-      ? { id: 'moderation' as const, label: 'Moderation Queue', href: '/test/moderation', icon: Shield }
+      ? { id: 'moderation' as const, label: 'Moderation', href: '/test/moderation', icon: Shield }
       : null,
     canUpload
-      ? { id: 'upload' as const, label: 'Upload Material', href: '/test/upload', icon: Upload }
+      ? { id: 'upload' as const, label: 'Upload', href: '/test/upload', icon: Upload }
       : null,
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   if (items.length <= 1) return null;
 
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
+      <div className="flex flex-wrap items-center gap-1">
         {items.map(({ id, label, href, icon: Icon }) => (
           <Link
             key={id}
@@ -40,8 +46,8 @@ export function StaffWorkspaceNav({
             aria-current={current === id ? 'page' : undefined}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               current === id
-                ? 'bg-neutral-900 text-white dark:bg-emerald-600'
-                : 'text-neutral-700 hover:bg-neutral-100'
+                ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950'
+                : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
             }`}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -49,7 +55,7 @@ export function StaffWorkspaceNav({
           </Link>
         ))}
       </div>
-      <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-600">
+      <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-500">
         {roleLabel}
       </span>
     </div>

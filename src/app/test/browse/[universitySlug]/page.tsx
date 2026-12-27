@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ArrowRight, GraduationCap } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import {
   getInstitutesByUniversity,
   getUniversityBySlug,
@@ -98,7 +99,7 @@ export default async function UniversityPage({ params }: Props) {
               </div>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                 View programmes
-                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                <LinkPendingArrow className="h-3.5 w-3.5" />
               </span>
             </Link>
           ))}

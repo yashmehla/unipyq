@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ArrowRight, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import {
   getInstituteBySlug,
   getProgrammeBySlug,
@@ -99,7 +100,7 @@ export default async function ProgrammePage({ params }: Props) {
               <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 sm:mt-4 sm:text-xs">
                 <span className="sm:hidden">Subjects</span>
                 <span className="hidden sm:inline">View subjects</span>
-                <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5 sm:h-3.5 sm:w-3.5" />
+                <LinkPendingArrow className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               </span>
             </Link>
           ))}

@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { createPublicClient } from '@/lib/supabase/server';
 import {
   matchesSubjectInitials,
@@ -24,18 +25,24 @@ function isSupabaseConfigured(): boolean {
   );
 }
 
-export async function getUniversities(): Promise<University[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('universities')
-    .select('*')
-    .eq('is_active', true)
-    .order('name');
-  return (data as University[] | null) ?? [];
-}
+const fetchUniversitiesCached = unstable_cache(
+  async (): Promise<University[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
+    const { data } = await supabase
+      .from('universities')
+      .select('*')
+      .eq('is_active', true)
+      .order('name');
+    return (data as University[] | null) ?? [];
+  },
+  ['catalogue-universities'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
 
-export const getUniversityBySlug = cache(
+export const getUniversities = cache(fetchUniversitiesCached);
+
+const fetchUniversityBySlugCached = unstable_cache(
   async (slug: string): Promise<University | null> => {
     if (!isSupabaseConfigured()) return null;
     const supabase = createPublicClient();
@@ -46,24 +53,32 @@ export const getUniversityBySlug = cache(
       .eq('is_active', true)
       .maybeSingle();
     return (data as University | null) ?? null;
-  }
+  },
+  ['catalogue-university-by-slug'],
+  { revalidate: 120, tags: ['catalogue'] }
 );
 
-export async function getInstitutesByUniversity(
-  universityId: string
-): Promise<Institute[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('institutes')
-    .select('*')
-    .eq('university_id', universityId)
-    .eq('is_active', true)
-    .order('name');
-  return (data as Institute[] | null) ?? [];
-}
+export const getUniversityBySlug = cache(fetchUniversityBySlugCached);
 
-export const getInstituteBySlug = cache(
+const fetchInstitutesByUniversityCached = unstable_cache(
+  async (universityId: string): Promise<Institute[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
+    const { data } = await supabase
+      .from('institutes')
+      .select('*')
+      .eq('university_id', universityId)
+      .eq('is_active', true)
+      .order('name');
+    return (data as Institute[] | null) ?? [];
+  },
+  ['catalogue-institutes-by-univ'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
+
+export const getInstitutesByUniversity = cache(fetchInstitutesByUniversityCached);
+
+const fetchInstituteBySlugCached = unstable_cache(
   async (universityId: string, slug: string): Promise<Institute | null> => {
     if (!isSupabaseConfigured()) return null;
     const supabase = createPublicClient();
@@ -75,24 +90,32 @@ export const getInstituteBySlug = cache(
       .eq('is_active', true)
       .maybeSingle();
     return (data as Institute | null) ?? null;
-  }
+  },
+  ['catalogue-institute-by-slug'],
+  { revalidate: 120, tags: ['catalogue'] }
 );
 
-export async function getProgrammesByUniversity(
-  universityId: string
-): Promise<Programme[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('programmes')
-    .select('*')
-    .eq('university_id', universityId)
-    .eq('is_active', true)
-    .order('name');
-  return (data as Programme[] | null) ?? [];
-}
+export const getInstituteBySlug = cache(fetchInstituteBySlugCached);
 
-export const getProgrammeBySlug = cache(
+const fetchProgrammesByUniversityCached = unstable_cache(
+  async (universityId: string): Promise<Programme[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
+    const { data } = await supabase
+      .from('programmes')
+      .select('*')
+      .eq('university_id', universityId)
+      .eq('is_active', true)
+      .order('name');
+    return (data as Programme[] | null) ?? [];
+  },
+  ['catalogue-programmes-by-univ'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
+
+export const getProgrammesByUniversity = cache(fetchProgrammesByUniversityCached);
+
+const fetchProgrammeBySlugCached = unstable_cache(
   async (universityId: string, slug: string): Promise<Programme | null> => {
     if (!isSupabaseConfigured()) return null;
     const supabase = createPublicClient();
@@ -104,114 +127,140 @@ export const getProgrammeBySlug = cache(
       .eq('is_active', true)
       .maybeSingle();
     return (data as Programme | null) ?? null;
-  }
+  },
+  ['catalogue-programme-by-slug'],
+  { revalidate: 120, tags: ['catalogue'] }
 );
 
-export async function getSemestersByProgramme(
-  programmeId: string
-): Promise<(Semester & { scheme?: Scheme | null })[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('semesters')
-    .select('*, scheme:schemes(*)')
-    .eq('programme_id', programmeId)
-    .order('number', { ascending: true })
-    .order('label', { ascending: true });
-  return (
-    (data as (Semester & { scheme?: Scheme | null })[] | null) ?? []
-  );
-}
+export const getProgrammeBySlug = cache(fetchProgrammeBySlugCached);
 
-export async function getSemesterById(
-  semesterId: string
-): Promise<Semester | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('semesters')
-    .select('*')
-    .eq('id', semesterId)
-    .maybeSingle();
-  return (data as Semester | null) ?? null;
-}
-
-export async function getSubjectOfferingsForSemester(
-  programmeId: string,
-  semesterNumber: number,
-  instituteId?: string,
-  semesterId?: string
-): Promise<SubjectOffering[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = createPublicClient();
-
-  let semesterIds: string[] = [];
-  if (semesterId) {
-    semesterIds = [semesterId];
-  } else {
-    const { data: semRows } = await supabase
+const fetchSemestersByProgrammeCached = unstable_cache(
+  async (programmeId: string): Promise<(Semester & { scheme?: Scheme | null })[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
+    const { data } = await supabase
       .from('semesters')
-      .select('id')
+      .select('*, scheme:schemes(*)')
       .eq('programme_id', programmeId)
-      .eq('number', semesterNumber);
-
-    semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
-      (s) => s.id
+      .order('number', { ascending: true })
+      .order('label', { ascending: true });
+    return (
+      (data as (Semester & { scheme?: Scheme | null })[] | null) ?? []
     );
-  }
-  if (semesterIds.length === 0) return [];
+  },
+  ['catalogue-semesters-by-prog'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
 
-  let query = supabase
-    .from('subject_offerings')
-    .select('*')
-    .in('semester_id', semesterIds)
-    .eq('is_active', true)
-    .order('subject_code');
+export const getSemestersByProgramme = cache(fetchSemestersByProgrammeCached);
 
-  if (instituteId) {
-    query = query.or(`institute_id.eq.${instituteId},institute_id.is.null`);
-  }
-
-  const { data } = await query;
-  return (data as SubjectOffering[] | null) ?? [];
-}
-
-export async function getSubjectOfferingBySlug(
-  programmeId: string,
-  semesterNumber: number,
-  subjectSlug: string,
-  semesterId?: string
-): Promise<SubjectOffering | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = createPublicClient();
-
-  let semesterIds: string[] = [];
-  if (semesterId) {
-    semesterIds = [semesterId];
-  } else {
-    const { data: semRows } = await supabase
+const fetchSemesterByIdCached = unstable_cache(
+  async (semesterId: string): Promise<Semester | null> => {
+    if (!isSupabaseConfigured()) return null;
+    const supabase = createPublicClient();
+    const { data } = await supabase
       .from('semesters')
-      .select('id')
-      .eq('programme_id', programmeId)
-      .eq('number', semesterNumber);
+      .select('*')
+      .eq('id', semesterId)
+      .maybeSingle();
+    return (data as Semester | null) ?? null;
+  },
+  ['catalogue-semester-by-id'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
 
-    semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
-      (s) => s.id
-    );
-  }
-  if (semesterIds.length === 0) return null;
+export const getSemesterById = cache(fetchSemesterByIdCached);
 
-  const { data } = await supabase
-    .from('subject_offerings')
-    .select('*')
-    .in('semester_id', semesterIds)
-    .eq('slug', subjectSlug)
-    .eq('is_active', true)
-    .limit(1)
-    .maybeSingle();
+const fetchSubjectOfferingsForSemesterCached = unstable_cache(
+  async (
+    programmeId: string,
+    semesterNumber: number,
+    instituteId?: string,
+    semesterId?: string
+  ): Promise<SubjectOffering[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
 
-  return (data as SubjectOffering | null) ?? null;
-}
+    let semesterIds: string[] = [];
+    if (semesterId) {
+      semesterIds = [semesterId];
+    } else {
+      const { data: semRows } = await supabase
+        .from('semesters')
+        .select('id')
+        .eq('programme_id', programmeId)
+        .eq('number', semesterNumber);
+
+      semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
+        (s) => s.id
+      );
+    }
+    if (semesterIds.length === 0) return [];
+
+    let query = supabase
+      .from('subject_offerings')
+      .select('*')
+      .in('semester_id', semesterIds)
+      .eq('is_active', true)
+      .order('subject_code');
+
+    if (instituteId) {
+      query = query.or(`institute_id.eq.${instituteId},institute_id.is.null`);
+    }
+
+    const { data } = await query;
+    return (data as SubjectOffering[] | null) ?? [];
+  },
+  ['catalogue-subject-offerings'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
+
+export const getSubjectOfferingsForSemester = cache(
+  fetchSubjectOfferingsForSemesterCached
+);
+
+const fetchSubjectOfferingBySlugCached = unstable_cache(
+  async (
+    programmeId: string,
+    semesterNumber: number,
+    subjectSlug: string,
+    semesterId?: string
+  ): Promise<SubjectOffering | null> => {
+    if (!isSupabaseConfigured()) return null;
+    const supabase = createPublicClient();
+
+    let semesterIds: string[] = [];
+    if (semesterId) {
+      semesterIds = [semesterId];
+    } else {
+      const { data: semRows } = await supabase
+        .from('semesters')
+        .select('id')
+        .eq('programme_id', programmeId)
+        .eq('number', semesterNumber);
+
+      semesterIds = ((semRows as { id: string }[] | null) ?? []).map(
+        (s) => s.id
+      );
+    }
+    if (semesterIds.length === 0) return null;
+
+    const { data } = await supabase
+      .from('subject_offerings')
+      .select('*')
+      .in('semester_id', semesterIds)
+      .eq('slug', subjectSlug)
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle();
+
+    return (data as SubjectOffering | null) ?? null;
+  },
+  ['catalogue-subject-by-slug'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
+
+export const getSubjectOfferingBySlug = cache(fetchSubjectOfferingBySlugCached);
 
 export interface ResourceFilterOptions {
   type?: ResourceType;

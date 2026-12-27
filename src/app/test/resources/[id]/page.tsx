@@ -2,11 +2,14 @@ import { cache } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { FileText, Flag, Youtube } from 'lucide-react';
+import { ExternalLink, FileText, Flag, Youtube } from 'lucide-react';
 import { createClient, createPublicClient } from '@/lib/supabase/server';
 import { getPublicEnv } from '@/lib/env';
 import { getStorageProvider } from '@/features/storage';
-import { getGoogleDrivePreviewUrl } from '@/features/resources/google-drive';
+import {
+  getGoogleDrivePreviewUrl,
+  getGoogleDriveViewUrl,
+} from '@/features/resources/google-drive';
 import { getYouTubeNoCookieEmbedUrl } from '@/features/resources/youtube';
 import { PdfViewer } from '@/features/resources/components/PdfViewer';
 import { ResourceActions } from '@/features/student/components/ResourceActions';
@@ -76,6 +79,10 @@ export default async function ResourceDetailPage({ params }: Props) {
   const drivePreviewUrl = resource.google_drive_file_id && !isManagedDriveFile
     ? getGoogleDrivePreviewUrl(resource.google_drive_file_id)
     : null;
+  const driveViewUrl =
+    resource.status === 'approved' && resource.google_drive_file_id
+      ? getGoogleDriveViewUrl(resource.google_drive_file_id)
+      : null;
 
   let fileReadUrl: string | null = null;
   if (
@@ -142,6 +149,17 @@ export default async function ResourceDetailPage({ params }: Props) {
             <span className="inline-flex shrink-0 items-center rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-600">
               View only
             </span>
+          )}
+          {driveViewUrl && (
+            <a
+              href={driveViewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-50"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Open in Google Drive
+            </a>
           )}
         </div>
       </div>

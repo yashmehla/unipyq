@@ -33,7 +33,7 @@ export interface DriveLockdownBatchResult {
   dryRun: boolean;
   scanned: number;
   lockedCopy: number;
-  revokedPublicLinks: number;
+  updatedViewerLinks: number;
   alreadyLocked: number;
   skipped: number;
   errors: number;
@@ -357,7 +357,7 @@ export async function verifyGoogleDriveFileForStorageKey(
   const file = await getFileForStorageKey(key);
   if (!file) throw new Error('The managed Google Drive file could not be found.');
 
-  // Keep managed Drive files private to UniPYQ's server-side proxy and non-downloadable.
+  // Disable download/print/copy for viewers and commenters.
   try {
     await driveRequest(
       `/files/${encodeURIComponent(file.id)}?fields=id,copyRequiresWriterPermission`,
@@ -371,6 +371,7 @@ export async function verifyGoogleDriveFileForStorageKey(
     // Do not block approval if Drive rejects metadata update on this file
   }
 
+  // Ensure "Anyone with the link" is set strictly to Viewer (reader) and not searchable.
   try {
     const permsRes = await driveRequest(
       `/files/${encodeURIComponent(file.id)}/permissions?fields=permissions(id,type,role)&pageSize=100`
@@ -378,17 +379,35 @@ export async function verifyGoogleDriveFileForStorageKey(
     const permsData = (await permsRes.json()) as {
       permissions?: GoogleDrivePermission[];
     };
-    const publicPerms = (permsData.permissions ?? []).filter(
+    const anyonePerms = (permsData.permissions ?? []).filter(
       (perm) => perm.type === 'anyone'
     );
-    for (const perm of publicPerms) {
-      await driveRequest(
-        `/files/${encodeURIComponent(file.id)}/permissions/${encodeURIComponent(perm.id)}`,
-        { method: 'DELETE' }
-      );
+    if (anyonePerms.length === 0) {
+      await driveRequest(`/files/${encodeURIComponent(file.id)}/permissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'reader',
+          type: 'anyone',
+          allowFileDiscovery: false,
+        }),
+      });
+    } else {
+      for (const perm of anyonePerms) {
+        if (perm.role !== 'reader') {
+          await driveRequest(
+            `/files/${encodeURIComponent(file.id)}/permissions/${encodeURIComponent(perm.id)}`,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ role: 'reader' }),
+            }
+          );
+        }
+      }
     }
   } catch {
-    // Do not block approval if listing/removing permissions fails
+    // Do not block approval if Workspace admin policy restricts external link sharing
   }
 }
 
@@ -442,7 +461,7 @@ export async function lockDownUniPYQDriveFolderBatch(options: {
 
   let scanned = 0;
   let lockedCopy = 0;
-  let revokedPublicLinks = 0;
+  let updatedViewerLinks = 0;
   let alreadyLocked = 0;
   let skipped = 0;
   let errors = 0;
@@ -468,19 +487,25 @@ export async function lockDownUniPYQDriveFolderBatch(options: {
       const permsData = (await permsRes.json()) as {
         permissions?: GoogleDrivePermission[];
       };
-      // Only remove anonymous "anyone" links; never touch owner/user/group/domain permissions.
+      // Only ensure "anyone with the link" is Viewer (reader); never touch owner/user/group/domain.
       const anyonePerms = (permsData.permissions ?? []).filter(
         (perm) => perm.type === 'anyone'
       );
+      const needsViewerCreate = anyonePerms.length === 0;
+      const nonReaderAnyonePerms = anyonePerms.filter(
+        (perm) => perm.role !== 'reader'
+      );
+      const needsViewerUpdate =
+        needsViewerCreate || nonReaderAnyonePerms.length > 0;
 
-      if (!needsCopyLock && anyonePerms.length === 0) {
+      if (!needsCopyLock && !needsViewerUpdate) {
         alreadyLocked += 1;
         continue;
       }
 
       if (dryRun) {
         if (needsCopyLock) lockedCopy += 1;
-        revokedPublicLinks += anyonePerms.length;
+        if (needsViewerUpdate) updatedViewerLinks += 1;
         continue;
       }
 
@@ -496,12 +521,29 @@ export async function lockDownUniPYQDriveFolderBatch(options: {
         lockedCopy += 1;
       }
 
-      for (const perm of anyonePerms) {
-        await driveRequest(
-          `/files/${encodeURIComponent(file.id)}/permissions/${encodeURIComponent(perm.id)}`,
-          { method: 'DELETE' }
-        );
-        revokedPublicLinks += 1;
+      if (needsViewerCreate) {
+        await driveRequest(`/files/${encodeURIComponent(file.id)}/permissions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: 'reader',
+            type: 'anyone',
+            allowFileDiscovery: false,
+          }),
+        });
+        updatedViewerLinks += 1;
+      } else if (nonReaderAnyonePerms.length > 0) {
+        for (const perm of nonReaderAnyonePerms) {
+          await driveRequest(
+            `/files/${encodeURIComponent(file.id)}/permissions/${encodeURIComponent(perm.id)}`,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ role: 'reader' }),
+            }
+          );
+        }
+        updatedViewerLinks += 1;
       }
     } catch (err) {
       errors += 1;
@@ -518,7 +560,7 @@ export async function lockDownUniPYQDriveFolderBatch(options: {
     dryRun,
     scanned,
     lockedCopy,
-    revokedPublicLinks,
+    updatedViewerLinks,
     alreadyLocked,
     skipped,
     errors,

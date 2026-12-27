@@ -224,7 +224,7 @@ export function AdminOperationsPanel({
     folderName: string;
     scanned: number;
     lockedCopy: number;
-    revokedPublicLinks: number;
+    updatedViewerLinks: number;
     alreadyLocked: number;
     skipped: number;
     errors: number;
@@ -891,7 +891,7 @@ export function AdminOperationsPanel({
           folderName: 'UniPYQ',
           scanned: 0,
           lockedCopy: 0,
-          revokedPublicLinks: 0,
+          updatedViewerLinks: 0,
           alreadyLocked: 0,
           skipped: 0,
           errors: 0,
@@ -911,7 +911,7 @@ export function AdminOperationsPanel({
           folderName?: string;
           scanned?: number;
           lockedCopy?: number;
-          revokedPublicLinks?: number;
+          updatedViewerLinks?: number;
           alreadyLocked?: number;
           skipped?: number;
           errors?: number;
@@ -931,7 +931,7 @@ export function AdminOperationsPanel({
         totals.folderName = json.folderName ?? totals.folderName;
         totals.scanned += json.scanned ?? 0;
         totals.lockedCopy += json.lockedCopy ?? 0;
-        totals.revokedPublicLinks += json.revokedPublicLinks ?? 0;
+        totals.updatedViewerLinks += json.updatedViewerLinks ?? 0;
         totals.alreadyLocked += json.alreadyLocked ?? 0;
         totals.skipped += json.skipped ?? 0;
         totals.errors += json.errors ?? 0;
@@ -952,8 +952,8 @@ export function AdminOperationsPanel({
 
       setFeedback({
         message: dryRun
-          ? `Preview complete for "${totals.folderName}" folder: ${totals.scanned} file(s) scanned, ${totals.lockedCopy} would disable download/print, ${totals.revokedPublicLinks} public link(s) would be removed.`
-          : `Lockdown ${totals.hasMore ? 'paused (more batches remain)' : 'complete'} for "${totals.folderName}" folder: ${totals.lockedCopy} file(s) locked, ${totals.revokedPublicLinks} public link(s) removed.`,
+          ? `Preview complete for "${totals.folderName}" folder: ${totals.scanned} file(s) scanned, ${totals.lockedCopy} would disable download/print, ${totals.updatedViewerLinks} link(s) would be set to Viewer.`
+          : `Lockdown ${totals.hasMore ? 'paused (more batches remain)' : 'complete'} for "${totals.folderName}" folder: ${totals.lockedCopy} file(s) locked, ${totals.updatedViewerLinks} link(s) set to Viewer.`,
         isError: false,
       });
     } catch {
@@ -970,7 +970,7 @@ export function AdminOperationsPanel({
     setModalConfig({
       title: 'Lock down UniPYQ Google Drive files',
       description:
-        'Only direct files inside the managed UniPYQ folder (verified by its unipyqFolder=v1 marker) will be updated. Download/print/copy will be disabled and anonymous "anyone with the link" permissions will be removed. Folders and files outside UniPYQ are never touched, and UniPYQ will continue serving PDFs through its read-only viewer proxy.',
+        'Only direct files inside the managed UniPYQ folder (verified by its unipyqFolder=v1 marker) will be updated. Download/print/copy will be disabled and "Anyone with the link" will be enforced as Viewer (reader, non-searchable). Folders and files outside UniPYQ are never touched.',
       confirmLabel: resumeFromToken ? 'Continue Lockdown' : 'Lock Down UniPYQ Files',
       onConfirm: () => {
         void runDriveLockdown(false, resumeFromToken);
@@ -1704,10 +1704,11 @@ export function AdminOperationsPanel({
               <code className="rounded bg-white px-1 py-0.5 text-[11px] font-medium">
                 unipyqFolder=v1
               </code>{' '}
-              marker). Disables viewer download/print/copy and removes anonymous{' '}
-              &ldquo;anyone with the link&rdquo; sharing. Files and folders outside
-              UniPYQ are never touched; external Drive links owned by other accounts
-              are unaffected.
+              marker). Disables viewer download/print/copy and ensures{' '}
+              &ldquo;anyone with the link&rdquo; is strictly set to Viewer
+              (reader, non-searchable) so &ldquo;Open in Google Drive&rdquo; works
+              read-only. Files and folders outside UniPYQ are never touched;
+              external Drive links owned by other accounts are unaffected.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
@@ -1761,9 +1762,9 @@ export function AdminOperationsPanel({
                   </div>
                   <div>
                     <span className="text-neutral-500">
-                      {driveLockSummary.dryRun ? 'Public links:' : 'Links removed:'}
+                      {driveLockSummary.dryRun ? 'To set Viewer:' : 'Set Viewer:'}
                     </span>{' '}
-                    <strong>{driveLockSummary.revokedPublicLinks}</strong>
+                    <strong>{driveLockSummary.updatedViewerLinks}</strong>
                   </div>
                   <div>
                     <span className="text-neutral-500">Already ok:</span>{' '}

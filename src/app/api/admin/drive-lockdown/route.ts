@@ -69,7 +69,7 @@ export async function POST(request: Request) {
         folderName: result.folderName,
         scanned: result.scanned,
         lockedCopy: result.lockedCopy,
-        revokedPublicLinks: result.revokedPublicLinks,
+        updatedViewerLinks: result.updatedViewerLinks,
         alreadyLocked: result.alreadyLocked,
         skipped: result.skipped,
         errors: result.errors,

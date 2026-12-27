@@ -18,6 +18,27 @@ interface GoogleDriveFile {
   parents?: string[];
   appProperties?: Record<string, string>;
   trashed?: boolean;
+  copyRequiresWriterPermission?: boolean;
+}
+
+interface GoogleDrivePermission {
+  id: string;
+  type: string;
+  role: string;
+}
+
+export interface DriveLockdownBatchResult {
+  folderId: string;
+  folderName: string;
+  dryRun: boolean;
+  scanned: number;
+  lockedCopy: number;
+  revokedPublicLinks: number;
+  alreadyLocked: number;
+  skipped: number;
+  errors: number;
+  errorSamples: string[];
+  nextPageToken: string | null;
 }
 
 let cachedAccessToken: { value: string; expiresAt: number } | null = null;
@@ -336,16 +357,174 @@ export async function verifyGoogleDriveFileForStorageKey(
   const file = await getFileForStorageKey(key);
   if (!file) throw new Error('The managed Google Drive file could not be found.');
 
-  // Grant read-only "anyone with the link" permission on approval so "Open in Google Drive" works
+  // Keep managed Drive files private to UniPYQ's server-side proxy and non-downloadable.
   try {
-    await driveRequest(`/files/${encodeURIComponent(file.id)}/permissions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: 'reader', type: 'anyone' }),
-    });
+    await driveRequest(
+      `/files/${encodeURIComponent(file.id)}?fields=id,copyRequiresWriterPermission`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ copyRequiresWriterPermission: true }),
+      }
+    );
   } catch {
-    // Do not block approval if Workspace admin policy restricts external link sharing
+    // Do not block approval if Drive rejects metadata update on this file
   }
+
+  try {
+    const permsRes = await driveRequest(
+      `/files/${encodeURIComponent(file.id)}/permissions?fields=permissions(id,type,role)&pageSize=100`
+    );
+    const permsData = (await permsRes.json()) as {
+      permissions?: GoogleDrivePermission[];
+    };
+    const publicPerms = (permsData.permissions ?? []).filter(
+      (perm) => perm.type === 'anyone'
+    );
+    for (const perm of publicPerms) {
+      await driveRequest(
+        `/files/${encodeURIComponent(file.id)}/permissions/${encodeURIComponent(perm.id)}`,
+        { method: 'DELETE' }
+      );
+    }
+  } catch {
+    // Do not block approval if listing/removing permissions fails
+  }
+}
+
+export async function lockDownUniPYQDriveFolderBatch(options: {
+  pageToken?: string;
+  pageSize?: number;
+  dryRun?: boolean;
+} = {}): Promise<DriveLockdownBatchResult> {
+  const dryRun = options.dryRun !== false;
+  const pageSize = Math.min(Math.max(Math.trunc(options.pageSize ?? 25), 1), 50);
+
+  const folderId = await getUniPYQFolderId();
+  if (!/^[A-Za-z0-9_-]+$/.test(folderId)) {
+    throw new Error('Invalid managed UniPYQ folder identifier.');
+  }
+
+  // Re-verify the target folder itself carries the UniPYQ marker before listing or writing.
+  const folderRes = await driveRequest(
+    `/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType,appProperties,trashed`
+  );
+  const folder = (await folderRes.json()) as GoogleDriveFile;
+  if (
+    !folder ||
+    folder.trashed ||
+    folder.mimeType !== FOLDER_MIME_TYPE ||
+    folder.appProperties?.[FOLDER_APP_PROPERTY] !== 'v1'
+  ) {
+    throw new Error(
+      'Refusing to run Drive lockdown: the managed UniPYQ folder marker could not be verified.'
+    );
+  }
+
+  // Query strictly direct, non-folder, non-trashed children inside the UniPYQ folder only.
+  const query = `'${folderId}' in parents and mimeType != '${FOLDER_MIME_TYPE}' and trashed = false`;
+  const params = new URLSearchParams({
+    q: query,
+    pageSize: String(pageSize),
+    fields:
+      'nextPageToken,files(id,name,mimeType,parents,appProperties,trashed,copyRequiresWriterPermission)',
+  });
+  if (options.pageToken) {
+    params.set('pageToken', options.pageToken);
+  }
+
+  const listRes = await driveRequest(`/files?${params.toString()}`);
+  const listData = (await listRes.json()) as {
+    files?: GoogleDriveFile[];
+    nextPageToken?: string;
+  };
+  const files = listData.files ?? [];
+
+  let scanned = 0;
+  let lockedCopy = 0;
+  let revokedPublicLinks = 0;
+  let alreadyLocked = 0;
+  let skipped = 0;
+  let errors = 0;
+  const errorSamples: string[] = [];
+
+  for (const file of files) {
+    // Defense-in-depth: never touch folders, trashed items, or anything outside UniPYQ's folderId.
+    if (
+      file.trashed ||
+      file.mimeType === FOLDER_MIME_TYPE ||
+      !file.parents?.includes(folderId)
+    ) {
+      skipped += 1;
+      continue;
+    }
+
+    scanned += 1;
+    try {
+      const needsCopyLock = file.copyRequiresWriterPermission !== true;
+      const permsRes = await driveRequest(
+        `/files/${encodeURIComponent(file.id)}/permissions?fields=permissions(id,type,role)&pageSize=100`
+      );
+      const permsData = (await permsRes.json()) as {
+        permissions?: GoogleDrivePermission[];
+      };
+      // Only remove anonymous "anyone" links; never touch owner/user/group/domain permissions.
+      const anyonePerms = (permsData.permissions ?? []).filter(
+        (perm) => perm.type === 'anyone'
+      );
+
+      if (!needsCopyLock && anyonePerms.length === 0) {
+        alreadyLocked += 1;
+        continue;
+      }
+
+      if (dryRun) {
+        if (needsCopyLock) lockedCopy += 1;
+        revokedPublicLinks += anyonePerms.length;
+        continue;
+      }
+
+      if (needsCopyLock) {
+        await driveRequest(
+          `/files/${encodeURIComponent(file.id)}?fields=id,copyRequiresWriterPermission`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ copyRequiresWriterPermission: true }),
+          }
+        );
+        lockedCopy += 1;
+      }
+
+      for (const perm of anyonePerms) {
+        await driveRequest(
+          `/files/${encodeURIComponent(file.id)}/permissions/${encodeURIComponent(perm.id)}`,
+          { method: 'DELETE' }
+        );
+        revokedPublicLinks += 1;
+      }
+    } catch (err) {
+      errors += 1;
+      if (errorSamples.length < 5) {
+        const msg = err instanceof Error ? err.message : 'Drive update failed';
+        errorSamples.push(`${file.name.slice(0, 60)}: ${msg}`);
+      }
+    }
+  }
+
+  return {
+    folderId,
+    folderName: folder.name,
+    dryRun,
+    scanned,
+    lockedCopy,
+    revokedPublicLinks,
+    alreadyLocked,
+    skipped,
+    errors,
+    errorSamples,
+    nextPageToken: listData.nextPageToken ?? null,
+  };
 }
 
 export async function deleteGoogleDriveFileForStorageKey(

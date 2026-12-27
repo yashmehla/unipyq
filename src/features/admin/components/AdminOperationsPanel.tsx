@@ -10,6 +10,7 @@ import {
   ExternalLink,
   GitMerge,
   KeyRound,
+  Lock,
   Search,
   ShieldAlert,
   Trash2,
@@ -216,6 +217,20 @@ export function AdminOperationsPanel({
   // Maintenance & equivalence state
   const [sessionsCount, setSessionsCount] = useState(expiredSessionsCount);
   const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [driveLockBusy, setDriveLockBusy] = useState(false);
+  const [driveLockNextToken, setDriveLockNextToken] = useState<string | null>(null);
+  const [driveLockSummary, setDriveLockSummary] = useState<{
+    dryRun: boolean;
+    folderName: string;
+    scanned: number;
+    lockedCopy: number;
+    revokedPublicLinks: number;
+    alreadyLocked: number;
+    skipped: number;
+    errors: number;
+    errorSamples: string[];
+    hasMore: boolean;
+  } | null>(null);
   const [sourceOfferingId, setSourceOfferingId] = useState('');
   const [targetOfferingId, setTargetOfferingId] = useState('');
   const [mergeNotes, setMergeNotes] = useState('');
@@ -862,6 +877,105 @@ export function AdminOperationsPanel({
     } finally {
       setCleanupBusy(false);
     }
+  }
+
+  async function runDriveLockdown(dryRun: boolean, resumeFromToken: string | null = null) {
+    setDriveLockBusy(true);
+    setFeedback(null);
+    const MAX_BATCHES_PER_RUN = 40;
+    let pageToken: string | undefined = resumeFromToken ?? undefined;
+    const totals = resumeFromToken && driveLockSummary && driveLockSummary.dryRun === dryRun
+      ? { ...driveLockSummary }
+      : {
+          dryRun,
+          folderName: 'UniPYQ',
+          scanned: 0,
+          lockedCopy: 0,
+          revokedPublicLinks: 0,
+          alreadyLocked: 0,
+          skipped: 0,
+          errors: 0,
+          errorSamples: [] as string[],
+          hasMore: false,
+        };
+
+    try {
+      for (let i = 0; i < MAX_BATCHES_PER_RUN; i += 1) {
+        const res = await fetch('/api/admin/drive-lockdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dryRun, ...(pageToken ? { pageToken } : {}) }),
+        });
+        const json = (await res.json()) as {
+          error?: string;
+          folderName?: string;
+          scanned?: number;
+          lockedCopy?: number;
+          revokedPublicLinks?: number;
+          alreadyLocked?: number;
+          skipped?: number;
+          errors?: number;
+          errorSamples?: string[];
+          nextPageToken?: string | null;
+        };
+        if (!res.ok) {
+          setFeedback({
+            message: json.error ?? 'Google Drive lockdown failed.',
+            isError: true,
+          });
+          setDriveLockNextToken(pageToken ?? null);
+          setDriveLockSummary({ ...totals, hasMore: Boolean(pageToken) });
+          return;
+        }
+
+        totals.folderName = json.folderName ?? totals.folderName;
+        totals.scanned += json.scanned ?? 0;
+        totals.lockedCopy += json.lockedCopy ?? 0;
+        totals.revokedPublicLinks += json.revokedPublicLinks ?? 0;
+        totals.alreadyLocked += json.alreadyLocked ?? 0;
+        totals.skipped += json.skipped ?? 0;
+        totals.errors += json.errors ?? 0;
+        if (json.errorSamples?.length && totals.errorSamples.length < 5) {
+          totals.errorSamples = [
+            ...totals.errorSamples,
+            ...json.errorSamples,
+          ].slice(0, 5);
+        }
+
+        pageToken = json.nextPageToken ?? undefined;
+        totals.hasMore = Boolean(pageToken);
+        setDriveLockNextToken(pageToken ?? null);
+        setDriveLockSummary({ ...totals });
+
+        if (!pageToken) break;
+      }
+
+      setFeedback({
+        message: dryRun
+          ? `Preview complete for "${totals.folderName}" folder: ${totals.scanned} file(s) scanned, ${totals.lockedCopy} would disable download/print, ${totals.revokedPublicLinks} public link(s) would be removed.`
+          : `Lockdown ${totals.hasMore ? 'paused (more batches remain)' : 'complete'} for "${totals.folderName}" folder: ${totals.lockedCopy} file(s) locked, ${totals.revokedPublicLinks} public link(s) removed.`,
+        isError: false,
+      });
+    } catch {
+      setFeedback({
+        message: 'Network error while updating Google Drive permissions.',
+        isError: true,
+      });
+    } finally {
+      setDriveLockBusy(false);
+    }
+  }
+
+  function confirmDriveLockdown(resumeFromToken: string | null = null) {
+    setModalConfig({
+      title: 'Lock down UniPYQ Google Drive files',
+      description:
+        'Only direct files inside the managed UniPYQ folder (verified by its unipyqFolder=v1 marker) will be updated. Download/print/copy will be disabled and anonymous "anyone with the link" permissions will be removed. Folders and files outside UniPYQ are never touched, and UniPYQ will continue serving PDFs through its read-only viewer proxy.',
+      confirmLabel: resumeFromToken ? 'Continue Lockdown' : 'Lock Down UniPYQ Files',
+      onConfirm: () => {
+        void runDriveLockdown(false, resumeFromToken);
+      },
+    });
   }
 
   async function handleMergeEquivalence(e: React.FormEvent) {
@@ -1575,6 +1689,105 @@ export function AdminOperationsPanel({
               </button>
             </div>
           </form>
+
+          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 lg:col-span-2">
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
+              <Lock className="h-4 w-4" />
+              Lock Down UniPYQ Drive Permissions
+            </h3>
+            <p className="mt-1 text-xs text-neutral-600">
+              Applies read-only permissions only to direct files inside the managed{' '}
+              <code className="rounded bg-white px-1 py-0.5 text-[11px] font-medium">
+                UniPYQ
+              </code>{' '}
+              Google Drive folder (verified by its{' '}
+              <code className="rounded bg-white px-1 py-0.5 text-[11px] font-medium">
+                unipyqFolder=v1
+              </code>{' '}
+              marker). Disables viewer download/print/copy and removes anonymous{' '}
+              &ldquo;anyone with the link&rdquo; sharing. Files and folders outside
+              UniPYQ are never touched; external Drive links owned by other accounts
+              are unaffected.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={driveLockBusy}
+                onClick={() => void runDriveLockdown(true)}
+                className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-50"
+              >
+                {driveLockBusy ? 'Processing...' : 'Preview (Dry Run)'}
+              </button>
+              <button
+                type="button"
+                disabled={driveLockBusy}
+                onClick={() => confirmDriveLockdown(null)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                {driveLockBusy ? 'Locking down...' : 'Apply Read-Only Lockdown'}
+              </button>
+              {driveLockNextToken && !driveLockBusy && driveLockSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    driveLockSummary.dryRun
+                      ? void runDriveLockdown(true, driveLockNextToken)
+                      : confirmDriveLockdown(driveLockNextToken)
+                  }
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  Continue Next Batch
+                </button>
+              )}
+            </div>
+            {driveLockSummary && (
+              <div className="mt-4 rounded-lg border border-neutral-200 bg-white p-3 text-xs text-neutral-700">
+                <p className="font-semibold text-neutral-900">
+                  {driveLockSummary.dryRun ? 'Dry-run preview' : 'Lockdown result'} (
+                  {driveLockSummary.folderName} folder only
+                  {driveLockSummary.hasMore ? ', more files remaining' : ', complete'})
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <div>
+                    <span className="text-neutral-500">Scanned:</span>{' '}
+                    <strong>{driveLockSummary.scanned}</strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500">
+                      {driveLockSummary.dryRun ? 'Would lock:' : 'Locked:'}
+                    </span>{' '}
+                    <strong>{driveLockSummary.lockedCopy}</strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500">
+                      {driveLockSummary.dryRun ? 'Public links:' : 'Links removed:'}
+                    </span>{' '}
+                    <strong>{driveLockSummary.revokedPublicLinks}</strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500">Already ok:</span>{' '}
+                    <strong>{driveLockSummary.alreadyLocked}</strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500">Skipped:</span>{' '}
+                    <strong>{driveLockSummary.skipped}</strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500">Errors:</span>{' '}
+                    <strong>{driveLockSummary.errors}</strong>
+                  </div>
+                </div>
+                {driveLockSummary.errorSamples.length > 0 && (
+                  <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px] text-red-700">
+                    {driveLockSummary.errorSamples.map((sample, idx) => (
+                      <li key={idx}>{sample}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

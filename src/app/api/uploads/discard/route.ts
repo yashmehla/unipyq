@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { getStorageProvider } from '@/features/storage';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { StorageProviderName } from '@/types/database';
 
 const discardSchema = z.object({
@@ -11,6 +12,9 @@ const discardSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },

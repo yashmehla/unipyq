@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { verifySameOrigin } from '@/lib/security/origin';
 import {
   canModerateInstitute,
   hasModeratorOrAdminRole,
@@ -16,6 +18,9 @@ const bulkModerationSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -144,6 +149,7 @@ export async function POST(request: Request) {
     });
   }
 
+  revalidateTag('resources');
   return NextResponse.json({
     ok: failed.length === 0,
     succeeded,

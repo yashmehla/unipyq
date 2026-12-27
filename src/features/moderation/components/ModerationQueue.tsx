@@ -7,7 +7,7 @@ import { CheckCircle2, ExternalLink, Trash2, XCircle } from 'lucide-react';
 import type { Resource } from '@/types/database';
 import { ResourceManager } from './ResourceManager';
 
-interface ReportRow {
+export interface ModerationReportRow {
   id: string;
   resource_id: string;
   reason: string;
@@ -17,9 +17,9 @@ interface ReportRow {
   created_at: string;
 }
 
-interface ModerationQueueProps {
+export interface ModerationQueueProps {
   pendingResources: Resource[];
-  openReports: ReportRow[];
+  openReports: ModerationReportRow[];
   recentlyApproved: Resource[];
   manageableResources: Resource[];
   queueError: string | null;

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { BookMarked, FileText, Search } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import {
   getUniversities,
   searchCatalogueAndResources,
@@ -119,18 +120,21 @@ export default async function SearchPage({ searchParams }: Props) {
               {results.subjects.map((sub) => {
                 const href =
                   sub.university && sub.institute && sub.programme && sub.semester
-                    ? `/test/browse/${sub.university.slug}/${sub.institute.slug}/${sub.programme.slug}/sem-${sub.semester.number}/${sub.slug}?sem=${sub.semester.id}`
+                    ? `/test/browse/${sub.university.slug}/${sub.institute.slug}/${sub.programme.slug}/sem-${sub.semester.number}--${sub.semester.id}/${sub.slug}`
                     : '/test/browse';
 
                 return (
                   <Link
                     key={sub.id}
                     href={href}
-                    className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
+                    className="group rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
                   >
-                    <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-medium text-emerald-800">
-                      {sub.subject_code}
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-medium text-emerald-800">
+                        {sub.subject_code}
+                      </span>
+                      <LinkPendingArrow className="h-3.5 w-3.5 text-neutral-400 group-hover:text-emerald-600" />
+                    </div>
                     <h3 className="mt-2 font-medium text-neutral-900">
                       {sub.subject_name}
                     </h3>
@@ -160,14 +164,15 @@ export default async function SearchPage({ searchParams }: Props) {
                 <Link
                   key={r.id}
                   href={`/test/resources/${r.id}`}
-                  className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
+                  className="group rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-emerald-500"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium text-emerald-800">
                       {r.subject_code}
                     </span>
-                    <span className="text-xs uppercase text-neutral-500">
-                      {r.resource_type.replace('_', ' ')}
+                    <span className="inline-flex items-center gap-1.5 text-xs uppercase text-neutral-500">
+                      <span>{r.resource_type.replace('_', ' ')}</span>
+                      <LinkPendingArrow className="h-3 w-3 text-neutral-400 group-hover:text-emerald-600" />
                     </span>
                   </div>
                   <h3 className="mt-1.5 font-medium text-neutral-900">

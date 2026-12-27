@@ -1,11 +1,33 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  getActiveCrScopes,
+  hasModeratorOrAdminRole,
+} from '@/features/auth/permissions';
+import { verifySameOrigin } from '@/lib/security/origin';
+import { checkRateLimit } from '@/lib/security/rate-limit';
+import type { UserRoleRow } from '@/types/database';
 
-const ALLOWED_DRIVE_UPLOAD_PREFIX =
-  'https://www.googleapis.com/upload/drive/v3/files';
 const MAX_CHUNK_BYTES = 4 * 1024 * 1024; // Keep well under Vercel 4.5 MB limit
 
+function isValidGoogleDriveUploadUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.origin === 'https://www.googleapis.com' &&
+      parsed.pathname.startsWith('/upload/drive/v3/files')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -15,13 +37,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Only authorized uploaders (CR, moderator, admin) may proxy chunks
+  const admin = createAdminClient();
+  const { data: rolesData } = await admin
+    .from('user_roles')
+    .select('*')
+    .eq('user_id', user.id);
+  const roles = (rolesData as UserRoleRow[] | null) ?? [];
+  if (!hasModeratorOrAdminRole(roles) && getActiveCrScopes(roles).length === 0) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  const rl = await checkRateLimit({
+    key: `gdrive_chunk:${user.id}`,
+    maxRequests: 120,
+    windowSeconds: 3600,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Chunk upload rate limit exceeded. Try again later.' },
+      { status: 429 }
+    );
+  }
+
   const uploadUrl = request.headers.get('x-drive-upload-url');
   const contentRange = request.headers.get('x-drive-content-range');
 
-  if (
-    !uploadUrl ||
-    !uploadUrl.startsWith(ALLOWED_DRIVE_UPLOAD_PREFIX)
-  ) {
+  if (!uploadUrl || !isValidGoogleDriveUploadUrl(uploadUrl)) {
     return NextResponse.json(
       { error: 'Invalid Google Drive upload session URL.' },
       { status: 400 }

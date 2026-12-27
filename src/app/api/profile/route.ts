@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { profileSchema } from '@/features/auth/schemas';
+import { verifySameOrigin } from '@/lib/security/origin';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -10,6 +15,18 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const rl = await checkRateLimit({
+    key: `profile:${user.id}`,
+    maxRequests: 20,
+    windowSeconds: 3600,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Too many profile updates. Try again later.' },
+      { status: 429 }
+    );
   }
 
   let body: unknown;

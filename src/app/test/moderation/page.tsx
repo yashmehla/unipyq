@@ -1,8 +1,10 @@
 import { redirect } from 'next/navigation';
 import { requireModeratorOrAdmin } from '@/features/auth/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { ModerationQueue } from '@/features/moderation/components/ModerationQueue';
-import { ResourceManager } from '@/features/moderation/components/ResourceManager';
+import {
+  ModerationQueue,
+  type ModerationReportRow,
+} from '@/features/moderation/components/ModerationQueue';
 import { StaffWorkspaceNav } from '@/components/layout/StaffWorkspaceNav';
 import {
   canModerateInstitute,
@@ -12,16 +14,6 @@ import {
 } from '@/features/auth/permissions';
 import type { Resource } from '@/types/database';
 
-interface ReportRow {
-  id: string;
-  resource_id: string;
-  reason: string;
-  details: string;
-  reporter_contact_email: string | null;
-  status: string;
-  created_at: string;
-}
-
 const TYPE_PRIORITY: Record<string, number> = {
   pyq: 0,
   note: 1,
@@ -30,6 +22,9 @@ const TYPE_PRIORITY: Record<string, number> = {
 
 export default async function ModerationPage() {
   const { roles } = await requireModeratorOrAdmin();
+  if (hasAdminConsoleRole(roles)) {
+    redirect('/test/admin?tab=moderation');
+  }
   const admin = createAdminClient();
   const canModerateGlobally = canModerateInstitute(roles, null);
   const instituteIds = getActiveInstituteAdminScopes(roles)
@@ -81,8 +76,8 @@ export default async function ModerationPage() {
     ((manageableResources as Resource[] | null) ?? []).map((resource) => resource.id)
   );
   const visibleReports = canModerateGlobally
-    ? (allOpenReports as ReportRow[] | null) ?? []
-    : ((allOpenReports as ReportRow[] | null) ?? []).filter((report) =>
+    ? ((allOpenReports as ModerationReportRow[] | null) ?? [])
+    : ((allOpenReports as ModerationReportRow[] | null) ?? []).filter((report) =>
         manageableResourceIds.has(report.resource_id)
       );
 

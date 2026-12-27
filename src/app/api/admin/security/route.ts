@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -275,6 +276,7 @@ export async function POST(request: Request) {
         reviewed_at: nowIso,
       })
       .eq('id', report.resource_id);
+    revalidateTag('resources');
   }
 
   await auth.admin.from('audit_logs').insert({

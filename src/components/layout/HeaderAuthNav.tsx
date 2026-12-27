@@ -4,48 +4,22 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
 
-interface SessionNavState {
-  signedIn: boolean;
-  isSuperAdmin: boolean;
-  isAdmin: boolean;
-  isMod: boolean;
-  isCr: boolean;
-  manageHref: string | null;
-}
-
-const DEFAULT_STATE: SessionNavState = {
-  signedIn: false,
-  isSuperAdmin: false,
-  isAdmin: false,
-  isMod: false,
-  isCr: false,
-  manageHref: null,
-};
+import {
+  DEFAULT_NAV_STATE,
+  fetchNavAuthShared,
+  readCachedNavState,
+  type SessionNavState,
+} from '@/features/auth/client-session';
 
 export function HeaderAuthNav() {
-  const [nav, setNav] = useState<SessionNavState>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = window.sessionStorage.getItem('unipyq_nav_auth');
-        if (cached) return JSON.parse(cached) as SessionNavState;
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    return DEFAULT_STATE;
-  });
+  const [nav, setNav] = useState<SessionNavState>(() => readCachedNavState());
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/auth/me', { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : DEFAULT_STATE))
-      .then((data: SessionNavState) => {
-        if (cancelled) return;
-        setNav(data);
-        try {
-          window.sessionStorage.setItem('unipyq_nav_auth', JSON.stringify(data));
-        } catch {
-          // Ignore storage errors
+    fetchNavAuthShared()
+      .then((data) => {
+        if (!cancelled) {
+          setNav(data ?? DEFAULT_NAV_STATE);
         }
       })
       .catch(() => {});

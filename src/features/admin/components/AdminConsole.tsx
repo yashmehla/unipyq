@@ -29,6 +29,10 @@ import {
   AdminActionModal,
   type AdminActionModalConfig,
 } from './AdminActionModal';
+import {
+  ModerationQueue,
+  type ModerationQueueProps,
+} from '@/features/moderation/components/ModerationQueue';
 import type {
   Institute,
   Programme,
@@ -112,6 +116,7 @@ interface AdminConsoleProps {
   expiredSessionsCount?: number;
   platformControls?: PlatformControls;
   institutionLogos?: Record<string, string>;
+  moderationData?: ModerationQueueProps;
   stats?: {
     approvedResources: number;
     pendingResources: number;
@@ -136,6 +141,7 @@ export function AdminConsole({
   expiredSessionsCount = 0,
   platformControls = DEFAULT_PLATFORM_CONTROLS,
   institutionLogos = {},
+  moderationData,
   stats = {
     approvedResources: 0,
     pendingResources: 0,
@@ -150,6 +156,7 @@ export function AdminConsole({
     | 'institutions'
     | 'catalogue'
     | 'access'
+    | 'moderation'
     | 'settings'
     | 'users'
     | 'resources'
@@ -214,6 +221,7 @@ export function AdminConsole({
     'institutions',
     'catalogue',
     'access',
+    'moderation',
     ...(isSuperAdmin
       ? ['settings', 'users', 'resources', 'audit', 'maintenance', 'security', 'insights']
       : []),
@@ -1064,9 +1072,15 @@ export function AdminConsole({
             Content
           </p>
           <nav className="flex flex-row gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-            <Link
-              href="/test/moderation"
-              className="flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-neutral-600 transition hover:bg-neutral-100/70 hover:text-neutral-900 lg:w-full"
+            <button
+              type="button"
+              aria-current={activePanel === 'moderation' ? 'page' : undefined}
+              onClick={() => goToPanel('moderation')}
+              className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition lg:w-full ${
+                activePanel === 'moderation'
+                  ? 'bg-neutral-100 font-semibold text-neutral-950 dark:bg-neutral-800 dark:text-white'
+                  : 'text-neutral-600 hover:bg-neutral-100/70 hover:text-neutral-900'
+              }`}
             >
               <span className="flex items-center gap-2">
                 <Shield className="h-4 w-4 shrink-0" />
@@ -1077,7 +1091,7 @@ export function AdminConsole({
                   {stats.pendingResources}
                 </span>
               )}
-            </Link>
+            </button>
             <Link
               href="/test/upload"
               className="flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-neutral-600 transition hover:bg-neutral-100/70 hover:text-neutral-900 lg:w-full"
@@ -1154,9 +1168,10 @@ export function AdminConsole({
                 {stats.approvedResources}
               </p>
             </div>
-            <Link
-              href="/test/moderation"
-              className="rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-amber-400"
+            <button
+              type="button"
+              onClick={() => goToPanel('moderation')}
+              className="rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-amber-400"
             >
               <p className="text-xs font-medium text-neutral-500">Pending Review</p>
               <p className="mt-1 text-2xl font-semibold text-amber-700">
@@ -1165,7 +1180,7 @@ export function AdminConsole({
               <p className="mt-1 text-[11px] font-medium text-amber-700">
                 Open queue &rarr;
               </p>
-            </Link>
+            </button>
             <button
               type="button"
               onClick={() => goToPanel('access')}
@@ -1280,8 +1295,9 @@ export function AdminConsole({
                 </span>
               </button>
 
-              <Link
-                href="/test/moderation"
+              <button
+                type="button"
+                onClick={() => goToPanel('moderation')}
                 className="group flex flex-col justify-between rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-left transition hover:border-emerald-500 hover:bg-white"
               >
                 <div>
@@ -1293,9 +1309,9 @@ export function AdminConsole({
                   </p>
                 </div>
                 <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                  Go to Moderation <ArrowRight className="h-3.5 w-3.5" />
+                  Open Moderation <ArrowRight className="h-3.5 w-3.5" />
                 </span>
-              </Link>
+              </button>
 
               {isSuperAdmin ? (
                 <>
@@ -1420,61 +1436,71 @@ export function AdminConsole({
 
       {activePanel === 'catalogue' && (
         <div className="space-y-5" role="tabpanel">
-          <div
-            role="group"
-            aria-label="Catalogue actions"
-            className="flex flex-wrap gap-2 border-b border-neutral-200 pb-3"
-          >
-            <button
-              type="button"
-              aria-pressed={catalogueMode === 'edit'}
-              onClick={() => setCatalogueMode('edit')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                catalogueMode === 'edit'
-                  ? 'bg-neutral-900 text-white'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-              }`}
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-neutral-200 pb-3">
+            <div>
+              <h2 className="text-lg font-semibold text-neutral-900">
+                Academic Catalogue
+              </h2>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                Manage programmes, schemes, semesters, and subject offerings.
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Catalogue actions"
+              className="flex flex-wrap items-center gap-1 rounded-lg bg-neutral-100 p-1"
             >
-              Edit Subjects, Semesters &amp; Schemes
-            </button>
-            <button
-              type="button"
-              aria-pressed={catalogueMode === 'create'}
-              onClick={() => setCatalogueMode('create')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                catalogueMode === 'create'
-                  ? 'bg-neutral-900 text-white'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-              }`}
-            >
-              Add Subject / Semester
-            </button>
-            <button
-              type="button"
-              aria-pressed={catalogueMode === 'bulk'}
-              onClick={() => setCatalogueMode('bulk')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                catalogueMode === 'bulk'
-                  ? 'bg-neutral-900 text-white'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-              }`}
-            >
-              Bulk Import / Update (CSV)
-            </button>
-            {isSuperAdmin && (
               <button
                 type="button"
-                aria-pressed={catalogueMode === 'delete'}
-                onClick={() => setCatalogueMode('delete')}
-                className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                  catalogueMode === 'delete'
-                    ? 'bg-red-700 text-white'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                aria-pressed={catalogueMode === 'edit'}
+                onClick={() => setCatalogueMode('edit')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  catalogueMode === 'edit'
+                    ? 'bg-white text-neutral-900 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
                 }`}
               >
-                Delete Unused
+                Edit
               </button>
-            )}
+              <button
+                type="button"
+                aria-pressed={catalogueMode === 'create'}
+                onClick={() => setCatalogueMode('create')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  catalogueMode === 'create'
+                    ? 'bg-white text-neutral-900 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                Add new
+              </button>
+              <button
+                type="button"
+                aria-pressed={catalogueMode === 'bulk'}
+                onClick={() => setCatalogueMode('bulk')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  catalogueMode === 'bulk'
+                    ? 'bg-white text-neutral-900 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                Bulk CSV
+              </button>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  aria-pressed={catalogueMode === 'delete'}
+                  onClick={() => setCatalogueMode('delete')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                    catalogueMode === 'delete'
+                      ? 'bg-red-600 text-white shadow-xs'
+                      : 'text-neutral-600 hover:text-red-700'
+                  }`}
+                >
+                  Delete unused
+                </button>
+              )}
+            </div>
           </div>
 
           {catalogueMode === 'create' && (
@@ -1492,10 +1518,10 @@ export function AdminConsole({
 
               <form onSubmit={createCatalogueItem} className="mt-6 space-y-6">
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-neutral-700">
-              What are you adding?
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              1. Record type
             </span>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Record type">
+            <div className="inline-flex flex-wrap gap-1 rounded-lg bg-neutral-100 p-1" role="group" aria-label="Record type">
               {(isSuperAdmin
                 ? ([
                     ['subject_offering', 'Subject'],
@@ -1519,10 +1545,10 @@ export function AdminConsole({
                       setCatSlug(slugifyCatalogueName(catName));
                     }
                   }}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     catKind === kind
-                      ? 'bg-emerald-700 text-white'
-                      : 'border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
+                      ? 'bg-white text-neutral-900 shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
                   {label}
@@ -1531,6 +1557,11 @@ export function AdminConsole({
             </div>
           </div>
 
+          <div className="space-y-1 border-t border-neutral-100 pt-5">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              2. Where it belongs
+            </p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {(isSuperAdmin || universities.length > 1) && (
               <label className="space-y-1.5 text-xs font-medium text-neutral-700">
@@ -1697,6 +1728,11 @@ export function AdminConsole({
             </div>
           )}
 
+          <div className="border-t border-neutral-100 pt-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              3. Record details
+            </p>
+          </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <label className="space-y-1.5 text-xs font-medium text-neutral-700">
               <span>
@@ -1832,31 +1868,31 @@ export function AdminConsole({
           <div
             role="group"
             aria-label="Choose catalogue editor"
-            className="flex flex-wrap gap-2"
+            className="inline-flex flex-wrap gap-1 rounded-lg bg-neutral-100 p-1"
           >
             <button
               type="button"
               aria-pressed={catalogueEditor === 'subjects'}
               onClick={() => setCatalogueEditor('subjects')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 catalogueEditor === 'subjects'
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              Subjects <span className="ml-1 opacity-75">({subjectOfferings.length})</span>
+              Subjects <span className="ml-1 tabular-nums text-neutral-400">{subjectOfferings.length}</span>
             </button>
             <button
               type="button"
               aria-pressed={catalogueEditor === 'semesters'}
               onClick={() => setCatalogueEditor('semesters')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 catalogueEditor === 'semesters'
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              Semesters <span className="ml-1 opacity-75">({semesters.length})</span>
+              Semesters <span className="ml-1 tabular-nums text-neutral-400">{semesters.length}</span>
             </button>
             {isSuperAdmin && (
               <>
@@ -1864,25 +1900,25 @@ export function AdminConsole({
                   type="button"
                   aria-pressed={catalogueEditor === 'schemes'}
                   onClick={() => setCatalogueEditor('schemes')}
-                  className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     catalogueEditor === 'schemes'
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                      ? 'bg-white text-neutral-900 shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
-                  Schemes <span className="ml-1 opacity-75">({schemes.length})</span>
+                  Schemes <span className="ml-1 tabular-nums text-neutral-400">{schemes.length}</span>
                 </button>
                 <button
                   type="button"
                   aria-pressed={catalogueEditor === 'programmes'}
                   onClick={() => setCatalogueEditor('programmes')}
-                  className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     catalogueEditor === 'programmes'
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                      ? 'bg-white text-neutral-900 shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
-                  Programmes <span className="ml-1 opacity-75">({programmes.length})</span>
+                  Programmes <span className="ml-1 tabular-nums text-neutral-400">{programmes.length}</span>
                 </button>
               </>
             )}
@@ -2061,21 +2097,21 @@ export function AdminConsole({
               />
               Subject is active and visible
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-4">
+              <button
+                type="button"
+                onClick={() => deleteSubjectOffering(editSubjectId)}
+                disabled={!editSubjectId || savingCatalogue || deletingCatalogue}
+                className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                {deletingCatalogue ? 'Deleting...' : 'Delete subject'}
+              </button>
               <button
                 type="submit"
                 disabled={!editSubjectId || savingCatalogue || deletingCatalogue}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
-                {savingCatalogue ? 'Saving...' : 'Save subject'}
-              </button>
-              <button
-                type="button"
-                onClick={() => deleteSubjectOffering(editSubjectId)}
-                disabled={!editSubjectId || savingCatalogue || deletingCatalogue}
-                className="rounded-lg border border-red-300 px-4 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-              >
-                {deletingCatalogue ? 'Deleting...' : 'Delete this subject'}
+                {savingCatalogue ? 'Saving...' : 'Save changes'}
               </button>
             </div>
           </form>
@@ -3007,6 +3043,22 @@ export function AdminConsole({
       </div>
       )}
 
+      {activePanel === 'moderation' && moderationData && (
+        <section
+          role="tabpanel"
+          className="rounded-2xl border border-neutral-200 bg-white p-6"
+        >
+          <div className="mb-5 border-b border-neutral-100 pb-4">
+            <h2 className="text-base font-semibold text-neutral-900">
+              Moderation Queue
+            </h2>
+            <p className="mt-0.5 text-xs text-neutral-500">
+              Review pending PYQs, notes, video links, and user reports.
+            </p>
+          </div>
+          <ModerationQueue {...moderationData} />
+        </section>
+      )}
       {isSuperAdmin && activePanel === 'settings' && (
         <div role="tabpanel" className="space-y-6">
       {/* 3. CR Auto-Publish Toggle */}

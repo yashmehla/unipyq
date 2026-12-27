@@ -6,11 +6,15 @@ import { presignUploadSchema } from '@/features/resources/schemas';
 import { getStorageProvider } from '@/features/storage';
 import { generateRandomStorageKey } from '@/lib/security/pdf';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { verifySameOrigin } from '@/lib/security/origin';
 import { getPlatformControlsFresh } from '@/lib/platform-settings';
 import { hasAdminRole } from '@/features/auth/permissions';
 import type { UserRoleRow } from '@/types/database';
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },

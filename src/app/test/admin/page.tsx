@@ -4,9 +4,11 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlatformControlsFresh, getInstitutionLogosFresh } from '@/lib/platform-settings';
 import { AdminConsole } from '@/features/admin/components/AdminConsole';
 import { AdminSignOutButton } from '@/features/admin/components/AdminSignOutButton';
+import type { ModerationReportRow } from '@/features/moderation/components/ModerationQueue';
 import type {
   Institute,
   Programme,
+  Resource,
   Scheme,
   Semester,
   SubjectOffering,
@@ -14,6 +16,12 @@ import type {
   UserRoleRow,
 } from '@/types/database';
 import type { User } from '@supabase/supabase-js';
+
+const TYPE_PRIORITY: Record<string, number> = {
+  pyq: 0,
+  note: 1,
+  video_link: 2,
+};
 
 async function listRecentUsers(admin: ReturnType<typeof createAdminClient>) {
   const { data, error } = await admin.auth.admin.listUsers({
@@ -141,6 +149,35 @@ export default async function AdminPage() {
         .lt('expires_at', nowIso)
     : Promise.resolve({ count: 0 });
 
+  let pendingListQuery = admin
+    .from('resources')
+    .select('*')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(100);
+  let approvedListQuery = admin
+    .from('resources')
+    .select('*')
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  let manageableListQuery = admin
+    .from('resources')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(150);
+  if (!isSuperAdmin) {
+    pendingListQuery = pendingListQuery.in('institute_id', managedInstituteIds);
+    approvedListQuery = approvedListQuery.in('institute_id', managedInstituteIds);
+    manageableListQuery = manageableListQuery.in('institute_id', managedInstituteIds);
+  }
+  const openReportsListQuery = admin
+    .from('resource_reports')
+    .select('*')
+    .eq('status', 'open')
+    .order('created_at', { ascending: true })
+    .limit(100);
+
   const [
     { data: setting, error: settingError },
     { data: roles, error: rolesError },
@@ -158,6 +195,10 @@ export default async function AdminPage() {
     { count: expiredSessionsCount },
     platformControls,
     institutionLogos,
+    { data: pendingResourcesData, error: pendingResourcesError },
+    { data: recentlyApprovedData, error: recentlyApprovedError },
+    { data: manageableResourcesData, error: manageableResourcesError },
+    { data: allOpenReportsData, error: openReportsListError },
   ] = await Promise.all([
     settingsQuery,
     rolesQuery,
@@ -180,6 +221,10 @@ export default async function AdminPage() {
     expiredSessionsQuery,
     isSuperAdmin ? getPlatformControlsFresh() : Promise.resolve(undefined),
     isSuperAdmin ? getInstitutionLogosFresh() : Promise.resolve({}),
+    pendingListQuery,
+    approvedListQuery,
+    manageableListQuery,
+    openReportsListQuery,
   ]);
 
   const queryError = [
@@ -221,6 +266,27 @@ export default async function AdminPage() {
   const autoPublish = (setting?.value as
     | { enabled: boolean; threshold: number }
     | undefined) ?? { enabled: false, threshold: 10 };
+
+  const manageableResources = (manageableResourcesData as Resource[] | null) ?? [];
+  const manageableResourceIds = new Set(manageableResources.map((r) => r.id));
+  const visibleReports = isSuperAdmin
+    ? ((allOpenReportsData as ModerationReportRow[] | null) ?? [])
+    : ((allOpenReportsData as ModerationReportRow[] | null) ?? []).filter((report) =>
+        manageableResourceIds.has(report.resource_id)
+      );
+  const queueError = [
+    pendingResourcesError ? `Pending submissions: ${pendingResourcesError.message}` : null,
+    openReportsListError ? `Open reports: ${openReportsListError.message}` : null,
+    recentlyApprovedError ? `Recently approved submissions: ${recentlyApprovedError.message}` : null,
+    manageableResourcesError ? `Manageable resources: ${manageableResourcesError.message}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const sortedPending = ((pendingResourcesData as Resource[] | null) ?? []).sort((a, b) => {
+    const pA = TYPE_PRIORITY[a.resource_type] ?? 99;
+    const pB = TYPE_PRIORITY[b.resource_type] ?? 99;
+    return pA - pB;
+  });
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
@@ -278,6 +344,13 @@ export default async function AdminPage() {
         expiredSessionsCount={expiredSessionsCount ?? 0}
         platformControls={platformControls}
         institutionLogos={institutionLogos}
+        moderationData={{
+          pendingResources: sortedPending,
+          openReports: visibleReports,
+          recentlyApproved: (recentlyApprovedData as Resource[] | null) ?? [],
+          manageableResources,
+          queueError: queueError || null,
+        }}
         stats={{
           approvedResources: approvedResourcesCount ?? 0,
           pendingResources: pendingResourcesCount ?? 0,

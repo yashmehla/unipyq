@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { verifySameOrigin } from '@/lib/security/origin';
 import {
   getActiveInstituteAdminScopes,
   hasAdminConsoleRole,
@@ -22,6 +24,9 @@ const importPayloadSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -459,6 +464,7 @@ export async function POST(request: Request) {
     }
   }
 
+  revalidateTag('catalogue');
   return NextResponse.json({
     dryRun: false,
     createdCount,

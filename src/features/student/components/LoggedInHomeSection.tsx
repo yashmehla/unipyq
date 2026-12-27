@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Clock, Pin } from 'lucide-react';
+import { hasSupabaseAuthCookie } from '@/features/auth/client-session';
 
 interface HomeSubject {
   id: string;
@@ -79,14 +80,16 @@ export function LoggedInHomeSection() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/student/home', { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: HomeData | null) => {
-        if (!cancelled && json?.signedIn) {
-          setData(json);
-        }
-      })
-      .catch(() => {});
+    if (hasSupabaseAuthCookie()) {
+      fetch('/api/student/home', { credentials: 'same-origin' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: HomeData | null) => {
+          if (!cancelled && json?.signedIn) {
+            setData(json);
+          }
+        })
+        .catch(() => {});
+    }
 
     try {
       const raw = window.localStorage.getItem('unipyq_recent_reads');
@@ -128,11 +131,11 @@ export function LoggedInHomeSection() {
                 href="/test/admin"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700"
               >
-                Admin Console
+                Admin
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
-                href="/test/moderation"
+                href="/test/admin?tab=moderation"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
               >
                 Moderation Queue
@@ -171,13 +174,13 @@ export function LoggedInHomeSection() {
                 href="/test/admin"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700"
               >
-                Admin Console
+                Manage
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             )}
             {data.isMod && (
               <Link
-                href="/test/moderation"
+                href={data.hasAdminConsole ? '/test/admin?tab=moderation' : '/test/moderation'}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
               >
                 Moderation Queue

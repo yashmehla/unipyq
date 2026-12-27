@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ArrowRight, BookMarked } from 'lucide-react';
+import { BookMarked } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { LinkPendingArrow } from '@/components/ui/LinkPendingArrow';
 import {
   getInstituteBySlug,
   getProgrammeBySlug,
@@ -127,7 +128,7 @@ export default async function SemesterSubjectsPage({ params }: Props) {
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 sm:mt-4">
                 <span className="hidden sm:inline">Open papers &amp; notes</span>
-                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5 sm:h-3.5 sm:w-3.5" />
+                <LinkPendingArrow className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </span>
             </Link>
           ))}

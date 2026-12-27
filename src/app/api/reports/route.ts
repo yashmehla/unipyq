@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { verifySameOrigin } from '@/lib/security/origin';
 import { getStorageProvider } from '@/features/storage';
 import {
   canModerateInstitute,
@@ -51,6 +53,9 @@ const resolveReportSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const ip =
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
   const rl = await checkRateLimit({
@@ -109,6 +114,9 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -278,6 +286,9 @@ export async function PATCH(request: Request) {
     );
   }
 
+  if (parsed.data.remove_resource) {
+    revalidateTag('resources');
+  }
   return NextResponse.json({
     ok: true,
     resourceRemoved: parsed.data.remove_resource,

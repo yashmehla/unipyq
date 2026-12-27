@@ -268,53 +268,105 @@ export interface ResourceFilterOptions {
   year?: number;
 }
 
-export async function getApprovedResourcesForSubject(
-  offering: SubjectOffering,
-  instituteId: string,
-  filters: ResourceFilterOptions = {}
-): Promise<Resource[]> {
-  if (!isSupabaseConfigured()) return [];
-  const supabase = createPublicClient();
+const fetchApprovedResourcesForSubjectCached = unstable_cache(
+  async (
+    offeringId: string,
+    canonicalSubjectId: string | null,
+    instituteId: string,
+    typeKey: string,
+    examTypeKey: string,
+    yearKey: string
+  ): Promise<Resource[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
 
-  let offeringIds = [offering.id];
-  if (offering.canonical_subject_id) {
-    const { data: eqOfferings } = await supabase
-      .from('subject_offerings')
-      .select('id')
-      .eq('canonical_subject_id', offering.canonical_subject_id)
-      .eq('is_active', true);
+    let offeringIds = [offeringId];
+    if (canonicalSubjectId) {
+      const { data: eqOfferings } = await supabase
+        .from('subject_offerings')
+        .select('id')
+        .eq('canonical_subject_id', canonicalSubjectId)
+        .eq('is_active', true);
 
-    const ids = ((eqOfferings as { id: string }[] | null) ?? []).map((o) => o.id);
-    if (ids.length > 0) {
-      offeringIds = ids;
+      const ids = ((eqOfferings as { id: string }[] | null) ?? []).map((o) => o.id);
+      if (ids.length > 0) {
+        offeringIds = ids;
+      }
     }
-  }
 
-  // University-wide end-sem/shared papers OR this institute's mid-sem/notes/videos
-  let query = supabase
-    .from('resources')
-    .select('*')
-    .eq('status', 'approved')
-    .in('subject_offering_id', offeringIds)
-    .or(
-      `scope.eq.university,scope.eq.shared,and(scope.eq.institute,institute_id.eq.${instituteId})`
-    )
-    .order('exam_year', { ascending: false, nullsFirst: false })
-    .order('created_at', { ascending: false });
+    // University-wide end-sem/shared papers OR this institute's mid-sem/notes/videos
+    let query = supabase
+      .from('resources')
+      .select('*')
+      .eq('status', 'approved')
+      .in('subject_offering_id', offeringIds)
+      .or(
+        `scope.eq.university,scope.eq.shared,and(scope.eq.institute,institute_id.eq.${instituteId})`
+      )
+      .order('exam_year', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false });
 
-  if (filters.type) {
-    query = query.eq('resource_type', filters.type);
-  }
-  if (filters.examType) {
-    query = query.eq('pyq_exam_type', filters.examType);
-  }
-  if (filters.year) {
-    query = query.eq('exam_year', filters.year);
-  }
+    if (typeKey) {
+      query = query.eq('resource_type', typeKey as ResourceType);
+    }
+    if (examTypeKey) {
+      query = query.eq('pyq_exam_type', examTypeKey as PyqExamType);
+    }
+    if (yearKey) {
+      query = query.eq('exam_year', Number(yearKey));
+    }
 
-  const { data } = await query;
-  return (data as Resource[] | null) ?? [];
-}
+    const { data } = await query;
+    return (data as Resource[] | null) ?? [];
+  },
+  ['subject-approved-resources'],
+  { revalidate: 120, tags: ['resources'] }
+);
+
+export const getApprovedResourcesForSubject = cache(
+  async (
+    offering: SubjectOffering,
+    instituteId: string,
+    filters: ResourceFilterOptions = {}
+  ): Promise<Resource[]> => {
+    return fetchApprovedResourcesForSubjectCached(
+      offering.id,
+      offering.canonical_subject_id ?? null,
+      instituteId,
+      filters.type ?? '',
+      filters.examType ?? '',
+      filters.year ? String(filters.year) : ''
+    );
+  }
+);
+
+type ExpandedSubject = SubjectOffering & {
+  university?: University | null;
+  institute?: Institute | null;
+  programme?: Programme | null;
+  semester?: Semester | null;
+};
+
+const fetchSearchSubjectPoolCached = unstable_cache(
+  async (universityId: string): Promise<ExpandedSubject[]> => {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = createPublicClient();
+    let subjQuery = supabase
+      .from('subject_offerings')
+      .select(
+        '*, university:universities(*), institute:institutes(*), programme:programmes(*), semester:semesters(*)'
+      )
+      .eq('is_active', true)
+      .limit(1000);
+    if (universityId) {
+      subjQuery = subjQuery.eq('university_id', universityId);
+    }
+    const { data } = await subjQuery;
+    return (data as ExpandedSubject[] | null) ?? [];
+  },
+  ['search-subject-pool'],
+  { revalidate: 120, tags: ['catalogue'] }
+);
 
 export interface SearchParamsInput {
   q?: string;
@@ -324,12 +376,7 @@ export interface SearchParamsInput {
 }
 
 export async function searchCatalogueAndResources(params: SearchParamsInput): Promise<{
-  subjects: (SubjectOffering & {
-    university?: University | null;
-    institute?: Institute | null;
-    programme?: Programme | null;
-    semester?: Semester | null;
-  })[];
+  subjects: ExpandedSubject[];
   resources: Resource[];
 }> {
   if (!isSupabaseConfigured()) {
@@ -339,18 +386,6 @@ export async function searchCatalogueAndResources(params: SearchParamsInput): Pr
   const supabase = createPublicClient();
   const { normalizedCode } = tokenizeSubjectQuery(params.q ?? '');
   const rawQuery = (params.q ?? '').trim();
-
-  let subjQuery = supabase
-    .from('subject_offerings')
-    .select(
-      '*, university:universities(*), institute:institutes(*), programme:programmes(*), semester:semesters(*)'
-    )
-    .eq('is_active', true)
-    .limit(rawQuery ? 500 : 20);
-
-  if (params.universityId) {
-    subjQuery = subjQuery.eq('university_id', params.universityId);
-  }
 
   let resQuery = supabase
     .from('resources')
@@ -369,25 +404,28 @@ export async function searchCatalogueAndResources(params: SearchParamsInput): Pr
     resQuery = resQuery.eq('pyq_exam_type', params.examType);
   }
   if (rawQuery) {
-    const safeLike = rawQuery.replace(/[%_,()]/g, '');
-    resQuery = resQuery.or(
-      `title.ilike.%${safeLike}%,subject_name.ilike.%${safeLike}%,subject_code.ilike.%${safeLike}%,subject_code.ilike.%${normalizedCode}%`
-    );
+    const safeLike = rawQuery.replace(/[%_,().\\]/g, '').trim();
+    const safeNorm = normalizedCode.replace(/[%_,().\\]/g, '').trim();
+    const clauses: string[] = [];
+    if (safeLike) {
+      clauses.push(
+        `title.ilike.%${safeLike}%`,
+        `subject_name.ilike.%${safeLike}%`,
+        `subject_code.ilike.%${safeLike}%`
+      );
+    }
+    if (safeNorm && safeNorm !== safeLike) {
+      clauses.push(`subject_code.ilike.%${safeNorm}%`);
+    }
+    if (clauses.length > 0) {
+      resQuery = resQuery.or(clauses.join(','));
+    }
   }
 
-  const [{ data: allSubjects }, { data: directResources }] = await Promise.all([
-    subjQuery,
+  const [subjectPool, { data: directResources }] = await Promise.all([
+    fetchSearchSubjectPoolCached(params.universityId ?? ''),
     resQuery,
   ]);
-
-  type ExpandedSubject = SubjectOffering & {
-    university?: University | null;
-    institute?: Institute | null;
-    programme?: Programme | null;
-    semester?: Semester | null;
-  };
-
-  const subjectPool = (allSubjects as ExpandedSubject[] | null) ?? [];
   const lowerQ = rawQuery.toLowerCase();
   const normQ = normalizeSubjectCode(rawQuery);
 
@@ -401,7 +439,7 @@ export async function searchCatalogueAndResources(params: SearchParamsInput): Pr
             matchesSubjectInitials(sub.subject_name, rawQuery)
         )
         .slice(0, 20)
-    : subjectPool;
+    : subjectPool.slice(0, 20);
 
   let finalResources = (directResources as Resource[] | null) ?? [];
   if (rawQuery && matchedSubjects.length > 0) {

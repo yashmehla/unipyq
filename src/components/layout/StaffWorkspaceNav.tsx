@@ -27,7 +27,12 @@ export function StaffWorkspaceNav({
         }
       : null,
     canModerate
-      ? { id: 'moderation' as const, label: 'Moderation', href: '/test/moderation', icon: Shield }
+      ? {
+          id: 'moderation' as const,
+          label: 'Moderation',
+          href: canAdmin ? '/test/admin?tab=moderation' : '/test/moderation',
+          icon: Shield,
+        }
       : null,
     canUpload
       ? { id: 'upload' as const, label: 'Upload', href: '/test/upload', icon: Upload }

@@ -723,10 +723,10 @@ export function PdfViewer({
 
   if (fallbackMode) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
+      <div className="unipyq-readonly-viewer overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
         <iframe
-          src={`${fileUrl}#toolbar=1`}
           title={title}
+          src={`${fileUrl}${fileUrl.includes('#') ? '' : '#toolbar=0&navpanes=0'}`}
           className="h-[75vh] w-full"
         />
       </div>
@@ -735,7 +735,13 @@ export function PdfViewer({
 
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100 ${
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 's')) {
+          e.preventDefault();
+        }
+      }}
+      className={`unipyq-readonly-viewer flex select-none flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100 ${
         isFullscreen ? 'fixed inset-0 z-50 h-[100dvh] rounded-none' : 'h-[78vh]'
       }`}
     >

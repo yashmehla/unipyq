@@ -63,10 +63,7 @@ export async function GET(request: Request, { params }: RouteContext) {
     );
     const headers = new Headers({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': contentDisposition(
-        resource.title,
-        new URL(request.url).searchParams.get('download') === '1'
-      ),
+      'Content-Disposition': contentDisposition(resource.title, false),
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control':
         upstream.status === 200

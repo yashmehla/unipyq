@@ -244,6 +244,12 @@ html.dark textarea {
   }
 }
 
+@media print {
+  .unipyq-readonly-viewer {
+    display: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-unipyq-progress,
   .animate-page-in {

@@ -2,15 +2,11 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, GraduationCap, Pencil, Plus } from 'lucide-react';
+import { Building2, GraduationCap, Pencil, Plus, X } from 'lucide-react';
 import type { Institute, University } from '@/types/database';
 
-type InstitutionTask =
-  | 'home'
-  | 'add-university'
-  | 'add-institute'
-  | 'edit-university'
-  | 'edit-institute';
+type DirectoryTab = 'universities' | 'institutes';
+type FormMode = 'create' | 'edit';
 
 interface InstitutionManagementProps {
   isSuperAdmin: boolean;
@@ -27,6 +23,17 @@ function slugFromName(value: string) {
     .replace(/^-|-$/g, '');
 }
 
+function isPreviewableLogo(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function InstitutionManagement({
   isSuperAdmin,
   universities,
@@ -36,80 +43,86 @@ export function InstitutionManagement({
   const router = useRouter();
   const firstUniversity = universities[0];
   const firstInstitute = institutes[0];
-  const [task, setTask] = useState<InstitutionTask>('home');
+
+  const [tab, setTab] = useState<DirectoryTab>(
+    isSuperAdmin ? 'universities' : 'institutes'
+  );
+  const [formMode, setFormMode] = useState<FormMode>(
+    isSuperAdmin
+      ? universities.length > 0
+        ? 'edit'
+        : 'create'
+      : 'edit'
+  );
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     message: string;
     isError: boolean;
   } | null>(null);
 
-  const [newUniversityName, setNewUniversityName] = useState('');
-  const [newUniversityShortName, setNewUniversityShortName] = useState('');
-  const [newUniversitySlug, setNewUniversitySlug] = useState('');
-  const [newUniversityCity, setNewUniversityCity] = useState('');
-  const [newUniversityState, setNewUniversityState] = useState('');
-  const [newUniversityLogo, setNewUniversityLogo] = useState('');
+  // Add University
+  const [newUnivName, setNewUnivName] = useState('');
+  const [newUnivShort, setNewUnivShort] = useState('');
+  const [newUnivSlug, setNewUnivSlug] = useState('');
+  const [newUnivCity, setNewUnivCity] = useState('');
+  const [newUnivState, setNewUnivState] = useState('');
+  const [newUnivLogo, setNewUnivLogo] = useState('');
 
-  const [newInstituteUniversityId, setNewInstituteUniversityId] = useState(
-    firstUniversity?.id ?? ''
-  );
-  const [newInstituteName, setNewInstituteName] = useState('');
-  const [newInstituteShortName, setNewInstituteShortName] = useState('');
-  const [newInstituteSlug, setNewInstituteSlug] = useState('');
-  const [newInstituteCity, setNewInstituteCity] = useState('');
-  const [newInstituteLogo, setNewInstituteLogo] = useState('');
-
-  const [editUniversityId, setEditUniversityId] = useState(firstUniversity?.id ?? '');
-  const [editUniversityName, setEditUniversityName] = useState(firstUniversity?.name ?? '');
-  const [editUniversityShortName, setEditUniversityShortName] = useState(
-    firstUniversity?.short_name ?? ''
-  );
-  const [editUniversitySlug, setEditUniversitySlug] = useState(firstUniversity?.slug ?? '');
-  const [editUniversityCity, setEditUniversityCity] = useState(firstUniversity?.city ?? '');
-  const [editUniversityState, setEditUniversityState] = useState(firstUniversity?.state ?? '');
-  const [editUniversityLogo, setEditUniversityLogo] = useState(
+  // Edit University
+  const [editUnivId, setEditUnivId] = useState(firstUniversity?.id ?? '');
+  const [editUnivName, setEditUnivName] = useState(firstUniversity?.name ?? '');
+  const [editUnivShort, setEditUnivShort] = useState(firstUniversity?.short_name ?? '');
+  const [editUnivSlug, setEditUnivSlug] = useState(firstUniversity?.slug ?? '');
+  const [editUnivCity, setEditUnivCity] = useState(firstUniversity?.city ?? '');
+  const [editUnivState, setEditUnivState] = useState(firstUniversity?.state ?? '');
+  const [editUnivLogo, setEditUnivLogo] = useState(
     firstUniversity?.id ? institutionLogos[firstUniversity.id] ?? '' : ''
   );
-  const [editUniversityActive, setEditUniversityActive] = useState(
-    firstUniversity?.is_active ?? true
-  );
+  const [editUnivActive, setEditUnivActive] = useState(firstUniversity?.is_active ?? true);
 
-  const [editInstituteId, setEditInstituteId] = useState(firstInstitute?.id ?? '');
-  const [editInstituteName, setEditInstituteName] = useState(firstInstitute?.name ?? '');
-  const [editInstituteShortName, setEditInstituteShortName] = useState(
-    firstInstitute?.short_name ?? ''
-  );
-  const [editInstituteSlug, setEditInstituteSlug] = useState(firstInstitute?.slug ?? '');
-  const [editInstituteCity, setEditInstituteCity] = useState(firstInstitute?.city ?? '');
-  const [editInstituteLogo, setEditInstituteLogo] = useState(
+  // Add Institute
+  const [newInstUnivId, setNewInstUnivId] = useState(firstUniversity?.id ?? '');
+  const [newInstName, setNewInstName] = useState('');
+  const [newInstShort, setNewInstShort] = useState('');
+  const [newInstSlug, setNewInstSlug] = useState('');
+  const [newInstCity, setNewInstCity] = useState('');
+  const [newInstLogo, setNewInstLogo] = useState('');
+
+  // Edit Institute
+  const [editInstId, setEditInstId] = useState(firstInstitute?.id ?? '');
+  const [editInstName, setEditInstName] = useState(firstInstitute?.name ?? '');
+  const [editInstShort, setEditInstShort] = useState(firstInstitute?.short_name ?? '');
+  const [editInstSlug, setEditInstSlug] = useState(firstInstitute?.slug ?? '');
+  const [editInstCity, setEditInstCity] = useState(firstInstitute?.city ?? '');
+  const [editInstLogo, setEditInstLogo] = useState(
     firstInstitute?.id ? institutionLogos[firstInstitute.id] ?? '' : ''
   );
-  const [editInstituteActive, setEditInstituteActive] = useState(
-    firstInstitute?.is_active ?? true
-  );
+  const [editInstActive, setEditInstActive] = useState(firstInstitute?.is_active ?? true);
 
-  function chooseUniversity(id: string) {
-    const university = universities.find((item) => item.id === id);
-    setEditUniversityId(id);
-    setEditUniversityName(university?.name ?? '');
-    setEditUniversityShortName(university?.short_name ?? '');
-    setEditUniversitySlug(university?.slug ?? '');
-    setEditUniversityCity(university?.city ?? '');
-    setEditUniversityState(university?.state ?? '');
-    setEditUniversityLogo(institutionLogos[id] ?? '');
-    setEditUniversityActive(university?.is_active ?? true);
+  function selectUniversityForEdit(u: University) {
+    setEditUnivId(u.id);
+    setEditUnivName(u.name);
+    setEditUnivShort(u.short_name);
+    setEditUnivSlug(u.slug);
+    setEditUnivCity(u.city ?? '');
+    setEditUnivState(u.state ?? '');
+    setEditUnivLogo(institutionLogos[u.id] ?? '');
+    setEditUnivActive(u.is_active);
+    setTab('universities');
+    setFormMode('edit');
     setFeedback(null);
   }
 
-  function chooseInstitute(id: string) {
-    const institute = institutes.find((item) => item.id === id);
-    setEditInstituteId(id);
-    setEditInstituteName(institute?.name ?? '');
-    setEditInstituteShortName(institute?.short_name ?? '');
-    setEditInstituteSlug(institute?.slug ?? '');
-    setEditInstituteCity(institute?.city ?? '');
-    setEditInstituteLogo(institutionLogos[id] ?? '');
-    setEditInstituteActive(institute?.is_active ?? true);
+  function selectInstituteForEdit(i: Institute) {
+    setEditInstId(i.id);
+    setEditInstName(i.name);
+    setEditInstShort(i.short_name);
+    setEditInstSlug(i.slug);
+    setEditInstCity(i.city ?? '');
+    setEditInstLogo(institutionLogos[i.id] ?? '');
+    setEditInstActive(i.is_active);
+    setTab('institutes');
+    setFormMode('edit');
     setFeedback(null);
   }
 
@@ -131,595 +144,687 @@ export function InstitutionManagement({
       const result = (await response.json()) as { error?: string; id?: string };
       if (!response.ok) {
         setFeedback({
-          message: result.error ?? 'Could not save institution details.',
+          message: result.error ?? 'Could not save changes.',
           isError: true,
         });
         return;
       }
-      if (payload.kind === 'university' && result.id) {
-        setNewInstituteUniversityId(result.id);
-        setEditUniversityId(result.id);
-        setEditUniversityName(newUniversityName);
-        setEditUniversityShortName(newUniversityShortName);
-        setEditUniversitySlug(newUniversitySlug);
-        setEditUniversityCity(newUniversityCity);
-        setEditUniversityState(newUniversityState);
-        setEditUniversityActive(true);
+
+      if (method === 'POST' && payload.kind === 'university' && result.id) {
+        setEditUnivId(result.id);
+        setEditUnivName(newUnivName);
+        setEditUnivShort(newUnivShort);
+        setEditUnivSlug(newUnivSlug);
+        setEditUnivCity(newUnivCity);
+        setEditUnivState(newUnivState);
+        setEditUnivLogo(newUnivLogo);
+        setEditUnivActive(true);
+        setNewInstUnivId(result.id);
+        setNewUnivName('');
+        setNewUnivShort('');
+        setNewUnivSlug('');
+        setNewUnivCity('');
+        setNewUnivState('');
+        setNewUnivLogo('');
+        setFormMode('edit');
+      } else if (method === 'POST' && payload.kind === 'institute' && result.id) {
+        setEditInstId(result.id);
+        setEditInstName(newInstName);
+        setEditInstShort(newInstShort);
+        setEditInstSlug(newInstSlug);
+        setEditInstCity(newInstCity);
+        setEditInstLogo(newInstLogo);
+        setEditInstActive(true);
+        setNewInstName('');
+        setNewInstShort('');
+        setNewInstSlug('');
+        setNewInstCity('');
+        setNewInstLogo('');
+        setFormMode('edit');
       }
-      if (payload.kind === 'institute' && result.id) {
-        setEditInstituteId(result.id);
-        setEditInstituteName(newInstituteName);
-        setEditInstituteShortName(newInstituteShortName);
-        setEditInstituteSlug(newInstituteSlug);
-        setEditInstituteCity(newInstituteCity);
-        setEditInstituteActive(true);
-      }
+
       setFeedback({ message: successMessage, isError: false });
       router.refresh();
     } catch {
-      setFeedback({ message: 'Network error while saving institution details.', isError: true });
+      setFeedback({
+        message: 'Network error while saving changes.',
+        isError: true,
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  const tasks: { id: InstitutionTask; label: string }[] = isSuperAdmin
-    ? [
-        { id: 'add-university', label: 'Add university' },
-        { id: 'add-institute', label: 'Add college / institute' },
-        { id: 'edit-university', label: 'Edit university' },
-        { id: 'edit-institute', label: 'Edit college / institute' },
-      ]
-    : [{ id: 'edit-institute', label: 'Edit my institute' }];
+  const inputClass =
+    'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600';
+  const labelClass = 'block text-xs font-medium text-neutral-700';
 
   return (
-    <section className="space-y-6">
-      <header className="rounded-2xl bg-gradient-to-br from-emerald-950 to-emerald-800 p-6 text-white sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-200">
-          Institution setup
-        </p>
-        <h2 className="mt-2 text-2xl font-semibold">Universities &amp; colleges</h2>
-        <p className="mt-2 max-w-2xl text-sm text-emerald-100">
-          Start by adding a university, then add its colleges. Update names, slugs,
-          locations, and visibility from the same workspace.
-        </p>
-        <div className="mt-5 flex flex-wrap gap-3 text-xs">
-          <span className="rounded-full bg-white/10 px-3 py-1.5">
-            {universities.length} universities
-          </span>
-          <span className="rounded-full bg-white/10 px-3 py-1.5">
-            {institutes.length} colleges / institutes
-          </span>
+    <section className="space-y-5">
+      {/* Flat header + underlined tab switcher */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-3">
+        <div>
+          <h2 className="text-lg font-semibold text-neutral-900">
+            {isSuperAdmin ? 'Institutions' : 'Institute Profile'}
+          </h2>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            {isSuperAdmin
+              ? 'Select a row below to edit, or add a new university or college.'
+              : 'Update your institute name, location, URL slug, and visibility.'}
+          </p>
         </div>
-      </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {tasks.map((item) => {
-          const Icon = item.id.includes('university') ? Building2 : GraduationCap;
-          return (
+        {isSuperAdmin && (
+          <div className="flex items-center gap-1 rounded-lg bg-neutral-100 p-1">
             <button
-              key={item.id}
               type="button"
-              disabled={item.id === 'add-institute' && universities.length === 0}
               onClick={() => {
-                setTask(item.id);
+                setTab('universities');
                 setFeedback(null);
               }}
-              aria-pressed={task === item.id}
-              className={`flex min-h-24 items-center gap-3 rounded-xl border p-4 text-left transition ${
-                task === item.id
-                  ? 'border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700'
-                  : 'border-neutral-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40'
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'universities'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
-                {item.id.startsWith('add-') ? <Plus className="h-5 w-5" /> : <Pencil className="h-5 w-5" />}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-neutral-900">{item.label}</span>
-                <span className="mt-1 block text-xs text-neutral-600">
-                  {item.id.includes('university') ? 'University details' : 'College details'}
-                </span>
-              </span>
-              <Icon className="ml-auto h-4 w-4 shrink-0 text-emerald-800" />
+              <Building2 className="h-3.5 w-3.5" />
+              Universities ({universities.length})
             </button>
-          );
-        })}
+            <button
+              type="button"
+              onClick={() => {
+                setTab('institutes');
+                setFeedback(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === 'institutes'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              Colleges ({institutes.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {feedback && (
-        <p
-          className={`rounded-lg px-4 py-3 text-sm ${
-            feedback.isError
-              ? 'border border-red-200 bg-red-50 text-red-800'
-              : 'border border-green-200 bg-green-50 text-green-800'
-          }`}
+        <div
           role={feedback.isError ? 'alert' : 'status'}
+          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+            feedback.isError
+              ? 'border-red-200 bg-red-50 text-red-800'
+              : 'border-green-200 bg-green-50 text-green-800'
+          }`}
         >
-          {feedback.message}
-        </p>
+          <span>{feedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Dismiss message"
+            className="opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
-      {task === 'home' && !isSuperAdmin && (
-        <button
-          type="button"
-          onClick={() => setTask('edit-institute')}
-          className="w-full rounded-2xl border border-neutral-200 bg-white p-6 text-left transition hover:border-emerald-500 hover:shadow-md"
-        >
-          <GraduationCap className="h-7 w-7 text-emerald-700" />
-          <h3 className="mt-4 text-lg font-semibold text-neutral-900">Manage your institute</h3>
-          <p className="mt-1 text-sm text-neutral-600">
-            Update your institute name, short name, URL, city, and visibility.
-          </p>
-        </button>
-      )}
-      {task === 'add-university' && isSuperAdmin && (
-        <form
-          onSubmit={(event) =>
-            submit(
-              event,
-              'POST',
-              {
-                kind: 'university',
-                name: newUniversityName,
-                short_name: newUniversityShortName,
-                slug: newUniversitySlug,
-                city: newUniversityCity || undefined,
-                state: newUniversityState || undefined,
-                logo_url: newUniversityLogo || null,
-              },
-              'University added.'
-            )
-          }
-          className="rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8"
-        >
-          <div className="mb-5">
-            <h3 className="text-lg font-semibold text-neutral-900">Add a university</h3>
-            <p className="mt-1 text-sm text-neutral-600">
-              The public URL slug is generated from the name; you can adjust it before saving.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>University name</span>
-              <input
-                value={newUniversityName}
-                onChange={(event) => {
-                  setNewUniversityName(event.target.value);
-                  setNewUniversitySlug(slugFromName(event.target.value));
+      {/* UNIVERSITIES TAB */}
+      {isSuperAdmin && tab === 'universities' && (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {/* Existing directory list */}
+          <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+            <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2.5">
+              <span className="text-xs font-semibold text-neutral-700">
+                Existing Universities
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormMode('create');
+                  setFeedback(null);
                 }}
-                required
-                minLength={2}
-                maxLength={160}
-                placeholder="e.g. North Valley University"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Short name</span>
-              <input
-                value={newUniversityShortName}
-                onChange={(event) => setNewUniversityShortName(event.target.value)}
-                required
-                maxLength={32}
-                placeholder="e.g. NVU"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Public URL slug</span>
-              <input
-                value={newUniversitySlug}
-                onChange={(event) => setNewUniversitySlug(event.target.value)}
-                required
-                pattern="[a-z0-9-]+"
-                placeholder="north-valley-university"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>City (optional)</span>
-              <input
-                value={newUniversityCity}
-                onChange={(event) => setNewUniversityCity(event.target.value)}
-                maxLength={80}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>State (optional)</span>
-              <input
-                value={newUniversityState}
-                onChange={(event) => setNewUniversityState(event.target.value)}
-                maxLength={80}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
-              <span>Logo image URL (https://..., optional)</span>
-              <input
-                type="url"
-                value={newUniversityLogo}
-                onChange={(event) => setNewUniversityLogo(event.target.value)}
-                maxLength={500}
-                placeholder="https://example.edu/logo.png"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3 border-t border-neutral-100 pt-5">
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {busy ? 'Saving...' : 'Add university'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTask('home')}
-              className="rounded-lg border border-neutral-300 px-5 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              Back
-            </button>
-          </div>
-        </form>
-      )}
-
-      {task === 'add-institute' && isSuperAdmin && (
-        <form
-          onSubmit={(event) =>
-            submit(
-              event,
-              'POST',
-              {
-                kind: 'institute',
-                university_id: newInstituteUniversityId,
-                name: newInstituteName,
-                short_name: newInstituteShortName,
-                slug: newInstituteSlug,
-                city: newInstituteCity || undefined,
-                logo_url: newInstituteLogo || null,
-              },
-              'College / institute added.'
-            )
-          }
-          className="rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8"
-        >
-          <div className="mb-5">
-            <h3 className="text-lg font-semibold text-neutral-900">Add a college / institute</h3>
-            <p className="mt-1 text-sm text-neutral-600">
-              Select the parent university first. This association is used throughout the catalogue.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
-              <span>University</span>
-              <select
-                value={newInstituteUniversityId}
-                onChange={(event) => setNewInstituteUniversityId(event.target.value)}
-                required
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5"
+                className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-neutral-800 dark:bg-emerald-600"
               >
-                {universities.map((university) => (
-                  <option key={university.id} value={university.id}>
-                    {university.short_name} — {university.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>College / institute name</span>
-              <input
-                value={newInstituteName}
-                onChange={(event) => {
-                  setNewInstituteName(event.target.value);
-                  setNewInstituteSlug(slugFromName(event.target.value));
-                }}
-                required
-                minLength={2}
-                maxLength={200}
-                placeholder="e.g. North Valley College of Engineering"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Short name</span>
-              <input
-                value={newInstituteShortName}
-                onChange={(event) => setNewInstituteShortName(event.target.value)}
-                required
-                maxLength={32}
-                placeholder="e.g. NVCE"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Public URL slug</span>
-              <input
-                value={newInstituteSlug}
-                onChange={(event) => setNewInstituteSlug(event.target.value)}
-                required
-                pattern="[a-z0-9-]+"
-                placeholder="north-valley-college-of-engineering"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>City (optional)</span>
-              <input
-                value={newInstituteCity}
-                onChange={(event) => setNewInstituteCity(event.target.value)}
-                maxLength={80}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
-              <span>Logo image URL (https://..., optional)</span>
-              <input
-                type="url"
-                value={newInstituteLogo}
-                onChange={(event) => setNewInstituteLogo(event.target.value)}
-                maxLength={500}
-                placeholder="https://example.edu/college-logo.png"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3 border-t border-neutral-100 pt-5">
-            <button
-              type="submit"
-              disabled={busy || !universities.length}
-              className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {busy ? 'Saving...' : 'Add college / institute'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTask('home')}
-              className="rounded-lg border border-neutral-300 px-5 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              Back
-            </button>
-          </div>
-        </form>
-      )}
-
-      {task === 'edit-university' && isSuperAdmin && (
-        <form
-          onSubmit={(event) =>
-            submit(
-              event,
-              'PATCH',
-              {
-                kind: 'university',
-                id: editUniversityId,
-                name: editUniversityName,
-                short_name: editUniversityShortName,
-                slug: editUniversitySlug,
-                city: editUniversityCity || null,
-                state: editUniversityState || null,
-                is_active: editUniversityActive,
-                ...(isSuperAdmin ? { logo_url: editUniversityLogo || null } : {}),
-              },
-              'University settings saved.'
-            )
-          }
-          className="rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8"
-        >
-          <h3 className="mb-5 text-lg font-semibold text-neutral-900">Edit university settings</h3>
-          <label className="mb-4 block space-y-1.5 text-sm font-medium text-neutral-700">
-            <span>Choose university</span>
-            <select
-              value={editUniversityId}
-              onChange={(event) => chooseUniversity(event.target.value)}
-              required
-              disabled={!universities.length}
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5"
-            >
-              {universities.map((university) => (
-                <option key={university.id} value={university.id}>
-                  {university.short_name} — {university.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>University name</span>
-              <input
-                value={editUniversityName}
-                onChange={(event) => setEditUniversityName(event.target.value)}
-                required
-                minLength={2}
-                maxLength={160}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Short name</span>
-              <input
-                value={editUniversityShortName}
-                onChange={(event) => setEditUniversityShortName(event.target.value)}
-                required
-                maxLength={32}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Public URL slug</span>
-              <input
-                value={editUniversitySlug}
-                onChange={(event) => setEditUniversitySlug(event.target.value)}
-                required
-                pattern="[a-z0-9-]+"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>City</span>
-              <input
-                value={editUniversityCity}
-                onChange={(event) => setEditUniversityCity(event.target.value)}
-                maxLength={80}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>State</span>
-              <input
-                value={editUniversityState}
-                onChange={(event) => setEditUniversityState(event.target.value)}
-                maxLength={80}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            {isSuperAdmin && (
-              <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
-                <span>Logo image URL (https://..., Superadmin only)</span>
-                <input
-                  type="url"
-                  value={editUniversityLogo}
-                  onChange={(event) => setEditUniversityLogo(event.target.value)}
-                  maxLength={500}
-                  placeholder="https://example.edu/logo.png"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-                />
-              </label>
+                <Plus className="h-3 w-3" />
+                New
+              </button>
+            </div>
+            {universities.length === 0 ? (
+              <p className="p-6 text-center text-xs text-neutral-500">
+                No universities yet. Create your first one using the form.
+              </p>
+            ) : (
+              <ul className="divide-y divide-neutral-100">
+                {universities.map((u) => {
+                  const selected = formMode === 'edit' && editUnivId === u.id;
+                  const logo = institutionLogos[u.id];
+                  return (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectUniversityForEdit(u)}
+                        className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
+                          selected
+                            ? 'bg-emerald-50/70'
+                            : 'hover:bg-neutral-50'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          {logo ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={logo}
+                              alt={`${u.short_name} logo`}
+                              className="h-8 w-auto max-w-[4.5rem] shrink-0 object-contain"
+                            />
+                          ) : (
+                            <Building2 className="h-4 w-4 shrink-0 text-neutral-400" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-neutral-900">
+                              {u.short_name}{' '}
+                              <span className="font-normal text-neutral-500">
+                                {u.name}
+                              </span>
+                            </p>
+                            <p className="truncate font-mono text-[11px] text-neutral-400">
+                              /{u.slug}
+                              {u.city ? ` · ${u.city}` : ''}
+                              {!u.is_active ? ' · inactive' : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <Pencil className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
-          <label className="mt-4 flex items-center gap-2 text-sm text-neutral-700">
-            <input
-              type="checkbox"
-              checked={editUniversityActive}
-              onChange={(event) => setEditUniversityActive(event.target.checked)}
-              className="h-4 w-4 accent-emerald-700"
-            />
-            University is active and visible
-          </label>
-          <button
-            type="submit"
-            disabled={busy || !editUniversityId}
-            className="mt-5 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+
+          {/* Add / Edit University Form */}
+          <form
+            onSubmit={(event) => {
+              if (formMode === 'create') {
+                return submit(
+                  event,
+                  'POST',
+                  {
+                    kind: 'university',
+                    name: newUnivName,
+                    short_name: newUnivShort,
+                    slug: newUnivSlug,
+                    city: newUnivCity || undefined,
+                    state: newUnivState || undefined,
+                    logo_url: newUnivLogo || null,
+                  },
+                  'University created.'
+                );
+              }
+              return submit(
+                event,
+                'PATCH',
+                {
+                  kind: 'university',
+                  id: editUnivId,
+                  name: editUnivName,
+                  short_name: editUnivShort,
+                  slug: editUnivSlug,
+                  city: editUnivCity || null,
+                  state: editUnivState || null,
+                  is_active: editUnivActive,
+                  logo_url: editUnivLogo || null,
+                },
+                'University saved.'
+              );
+            }}
+            className="rounded-xl border border-neutral-200 bg-white"
           >
-            {busy ? 'Saving...' : 'Save university'}
-          </button>
-        </form>
+            <div className="border-b border-neutral-200 px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-neutral-900">
+                {formMode === 'create' ? 'Add University' : `Edit ${editUnivShort || 'University'}`}
+              </h3>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className={labelClass}>Full Name *</label>
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={160}
+                    placeholder="e.g. Kurukshetra University"
+                    value={formMode === 'create' ? newUnivName : editUnivName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (formMode === 'create') {
+                        setNewUnivName(val);
+                        setNewUnivSlug(slugFromName(val));
+                      } else {
+                        setEditUnivName(val);
+                      }
+                    }}
+                    className={inputClass}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className={labelClass}>Short Name *</label>
+                  <input
+                    required
+                    maxLength={32}
+                    placeholder="e.g. KUK"
+                    value={formMode === 'create' ? newUnivShort : editUnivShort}
+                    onChange={(e) =>
+                      formMode === 'create'
+                        ? setNewUnivShort(e.target.value)
+                        : setEditUnivShort(e.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className={labelClass}>Public URL Slug *</label>
+                <input
+                  required
+                  pattern="[a-z0-9-]+"
+                  placeholder="kurukshetra-university"
+                  value={formMode === 'create' ? newUnivSlug : editUnivSlug}
+                  onChange={(e) =>
+                    formMode === 'create'
+                      ? setNewUnivSlug(e.target.value)
+                      : setEditUnivSlug(e.target.value)
+                  }
+                  className={`${inputClass} font-mono text-xs`}
+                />
+                <p className="text-[11px] text-neutral-400">
+                  /browse/{(formMode === 'create' ? newUnivSlug : editUnivSlug) || 'slug'}
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className={labelClass}>City</label>
+                  <input
+                    maxLength={80}
+                    value={formMode === 'create' ? newUnivCity : editUnivCity}
+                    onChange={(e) =>
+                      formMode === 'create'
+                        ? setNewUnivCity(e.target.value)
+                        : setEditUnivCity(e.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className={labelClass}>State</label>
+                  <input
+                    maxLength={80}
+                    value={formMode === 'create' ? newUnivState : editUnivState}
+                    onChange={(e) =>
+                      formMode === 'create'
+                        ? setNewUnivState(e.target.value)
+                        : setEditUnivState(e.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t border-neutral-100 pt-4">
+                <label className={labelClass}>Logo Image URL (https://..., optional)</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="url"
+                    maxLength={500}
+                    placeholder="https://example.edu/logo.png"
+                    value={formMode === 'create' ? newUnivLogo : editUnivLogo}
+                    onChange={(e) =>
+                      formMode === 'create'
+                        ? setNewUnivLogo(e.target.value)
+                        : setEditUnivLogo(e.target.value)
+                    }
+                    className={inputClass}
+                  />
+                  {isPreviewableLogo(formMode === 'create' ? newUnivLogo : editUnivLogo) && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={formMode === 'create' ? newUnivLogo : editUnivLogo}
+                      alt="Logo preview"
+                      className="h-9 w-auto max-w-[5.5rem] shrink-0 object-contain"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {formMode === 'edit' && (
+                <label className="flex items-center gap-2 text-xs text-neutral-700">
+                  <input
+                    type="checkbox"
+                    checked={editUnivActive}
+                    onChange={(e) => setEditUnivActive(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  Visible in public catalogue
+                </label>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-neutral-100 bg-neutral-50/70 px-5 py-3">
+              {formMode === 'create' && universities.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFormMode('edit')}
+                  className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={busy || (formMode === 'edit' && !editUnivId)}
+                className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {busy
+                  ? 'Saving...'
+                  : formMode === 'create'
+                    ? 'Create University'
+                    : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
-      {task === 'edit-institute' && (
-        <form
-          onSubmit={(event) =>
-            submit(
-              event,
-              'PATCH',
-              {
-                kind: 'institute',
-                id: editInstituteId,
-                name: editInstituteName,
-                short_name: editInstituteShortName,
-                slug: editInstituteSlug,
-                city: editInstituteCity || null,
-                is_active: editInstituteActive,
-                ...(isSuperAdmin ? { logo_url: editInstituteLogo || null } : {}),
-              },
-              'College / institute settings saved.'
-            )
-          }
-          className="rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8"
-        >
-          <h3 className="mb-5 text-lg font-semibold text-neutral-900">
-            Edit college / institute settings
-          </h3>
-          <label className="mb-4 block space-y-1.5 text-sm font-medium text-neutral-700">
-            <span>Choose college / institute</span>
-            <select
-              value={editInstituteId}
-              onChange={(event) => chooseInstitute(event.target.value)}
-              required
-              disabled={!institutes.length}
-              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5"
-            >
-              {institutes.map((institute) => (
-                <option key={institute.id} value={institute.id}>
-                  {institute.short_name} — {institute.name}
-                  {institute.is_active ? '' : ' (inactive)'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>College / institute name</span>
-              <input
-                value={editInstituteName}
-                onChange={(event) => setEditInstituteName(event.target.value)}
-                required
-                minLength={2}
-                maxLength={200}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Short name</span>
-              <input
-                value={editInstituteShortName}
-                onChange={(event) => setEditInstituteShortName(event.target.value)}
-                required
-                maxLength={32}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>Public URL slug</span>
-              <input
-                value={editInstituteSlug}
-                onChange={(event) => setEditInstituteSlug(event.target.value)}
-                required
-                pattern="[a-z0-9-]+"
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium text-neutral-700">
-              <span>City</span>
-              <input
-                value={editInstituteCity}
-                onChange={(event) => setEditInstituteCity(event.target.value)}
-                maxLength={80}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-              />
-            </label>
-            {isSuperAdmin && (
-              <label className="space-y-1.5 text-sm font-medium text-neutral-700 sm:col-span-2">
-                <span>Logo image URL (https://..., Superadmin only)</span>
-                <input
-                  type="url"
-                  value={editInstituteLogo}
-                  onChange={(event) => setEditInstituteLogo(event.target.value)}
-                  maxLength={500}
-                  placeholder="https://example.edu/college-logo.png"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5"
-                />
-              </label>
+      {/* INSTITUTES TAB */}
+      {(!isSuperAdmin || tab === 'institutes') && (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {/* Existing colleges directory */}
+          <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+            <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2.5">
+              <span className="text-xs font-semibold text-neutral-700">
+                {isSuperAdmin ? 'Existing Colleges / Institutes' : 'Your Institute'}
+              </span>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  disabled={universities.length === 0}
+                  onClick={() => {
+                    setFormMode('create');
+                    setFeedback(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-neutral-800 disabled:opacity-50 dark:bg-emerald-600"
+                >
+                  <Plus className="h-3 w-3" />
+                  New
+                </button>
+              )}
+            </div>
+            {institutes.length === 0 ? (
+              <p className="p-6 text-center text-xs text-neutral-500">
+                No colleges added yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-neutral-100">
+                {institutes.map((inst) => {
+                  const selected = formMode === 'edit' && editInstId === inst.id;
+                  const univ = universities.find((u) => u.id === inst.university_id);
+                  const logo = institutionLogos[inst.id];
+                  return (
+                    <li key={inst.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectInstituteForEdit(inst)}
+                        className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
+                          selected
+                            ? 'bg-emerald-50/70'
+                            : 'hover:bg-neutral-50'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          {logo ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={logo}
+                              alt={`${inst.short_name} logo`}
+                              className="h-8 w-auto max-w-[4.5rem] shrink-0 object-contain"
+                            />
+                          ) : (
+                            <GraduationCap className="h-4 w-4 shrink-0 text-neutral-400" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-neutral-900">
+                              {inst.short_name}{' '}
+                              <span className="font-normal text-neutral-500">
+                                {inst.name}
+                              </span>
+                            </p>
+                            <p className="truncate font-mono text-[11px] text-neutral-400">
+                              {univ ? `${univ.short_name} · ` : ''}/{inst.slug}
+                              {inst.city ? ` · ${inst.city}` : ''}
+                              {!inst.is_active ? ' · inactive' : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <Pencil className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
-          <label className="mt-4 flex items-center gap-2 text-sm text-neutral-700">
-            <input
-              type="checkbox"
-              checked={editInstituteActive}
-              onChange={(event) => setEditInstituteActive(event.target.checked)}
-              className="h-4 w-4 accent-emerald-700"
-            />
-            College / institute is active and visible
-          </label>
-          <button
-            type="submit"
-            disabled={busy || !editInstituteId}
-            className="mt-5 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+
+          {/* Add / Edit Institute Form */}
+          <form
+            onSubmit={(event) => {
+              if (isSuperAdmin && formMode === 'create') {
+                return submit(
+                  event,
+                  'POST',
+                  {
+                    kind: 'institute',
+                    university_id: newInstUnivId,
+                    name: newInstName,
+                    short_name: newInstShort,
+                    slug: newInstSlug,
+                    city: newInstCity || undefined,
+                    logo_url: newInstLogo || null,
+                  },
+                  'College / institute created.'
+                );
+              }
+              return submit(
+                event,
+                'PATCH',
+                {
+                  kind: 'institute',
+                  id: editInstId,
+                  name: editInstName,
+                  short_name: editInstShort,
+                  slug: editInstSlug,
+                  city: editInstCity || null,
+                  is_active: editInstActive,
+                  ...(isSuperAdmin ? { logo_url: editInstLogo || null } : {}),
+                },
+                'Institute saved.'
+              );
+            }}
+            className="rounded-xl border border-neutral-200 bg-white"
           >
-            {busy ? 'Saving...' : 'Save college / institute'}
-          </button>
-        </form>
+            <div className="border-b border-neutral-200 px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-neutral-900">
+                {isSuperAdmin && formMode === 'create'
+                  ? 'Add College / Institute'
+                  : `Edit ${editInstShort || 'Institute'}`}
+              </h3>
+            </div>
+
+            <div className="space-y-4 p-5">
+              {isSuperAdmin && formMode === 'create' && (
+                <div className="space-y-1">
+                  <label className={labelClass}>Parent University *</label>
+                  <select
+                    required
+                    value={newInstUnivId}
+                    onChange={(e) => setNewInstUnivId(e.target.value)}
+                    className={inputClass}
+                  >
+                    {universities.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.short_name} - {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className={labelClass}>Full Name *</label>
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={200}
+                    placeholder="e.g. Seth Jai Parkash Mukand Lal Institute..."
+                    value={isSuperAdmin && formMode === 'create' ? newInstName : editInstName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (isSuperAdmin && formMode === 'create') {
+                        setNewInstName(val);
+                        setNewInstSlug(slugFromName(val));
+                      } else {
+                        setEditInstName(val);
+                      }
+                    }}
+                    className={inputClass}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className={labelClass}>Short Name *</label>
+                  <input
+                    required
+                    maxLength={32}
+                    placeholder="e.g. JMIT"
+                    value={isSuperAdmin && formMode === 'create' ? newInstShort : editInstShort}
+                    onChange={(e) =>
+                      isSuperAdmin && formMode === 'create'
+                        ? setNewInstShort(e.target.value)
+                        : setEditInstShort(e.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className={labelClass}>Public URL Slug *</label>
+                  <input
+                    required
+                    pattern="[a-z0-9-]+"
+                    placeholder="jmit"
+                    value={isSuperAdmin && formMode === 'create' ? newInstSlug : editInstSlug}
+                    onChange={(e) =>
+                      isSuperAdmin && formMode === 'create'
+                        ? setNewInstSlug(e.target.value)
+                        : setEditInstSlug(e.target.value)
+                    }
+                    className={`${inputClass} font-mono text-xs`}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className={labelClass}>City</label>
+                  <input
+                    maxLength={80}
+                    value={isSuperAdmin && formMode === 'create' ? newInstCity : editInstCity}
+                    onChange={(e) =>
+                      isSuperAdmin && formMode === 'create'
+                        ? setNewInstCity(e.target.value)
+                        : setEditInstCity(e.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              {isSuperAdmin && (
+                <div className="space-y-1.5 border-t border-neutral-100 pt-4">
+                  <label className={labelClass}>
+                    Logo Image URL (https://..., Superadmin only)
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="url"
+                      maxLength={500}
+                      placeholder="https://example.edu/college-logo.png"
+                      value={formMode === 'create' ? newInstLogo : editInstLogo}
+                      onChange={(e) =>
+                        formMode === 'create'
+                          ? setNewInstLogo(e.target.value)
+                          : setEditInstLogo(e.target.value)
+                      }
+                      className={inputClass}
+                    />
+                    {isPreviewableLogo(formMode === 'create' ? newInstLogo : editInstLogo) && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={formMode === 'create' ? newInstLogo : editInstLogo}
+                        alt="Logo preview"
+                        className="h-9 w-auto max-w-[5.5rem] shrink-0 object-contain"
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {(!isSuperAdmin || formMode === 'edit') && (
+                <label className="flex items-center gap-2 text-xs text-neutral-700">
+                  <input
+                    type="checkbox"
+                    checked={editInstActive}
+                    onChange={(e) => setEditInstActive(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  Visible in public catalogue
+                </label>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-neutral-100 bg-neutral-50/70 px-5 py-3">
+              {isSuperAdmin && formMode === 'create' && institutes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFormMode('edit')}
+                  className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={
+                  busy ||
+                  (isSuperAdmin && formMode === 'create' && universities.length === 0) ||
+                  (!(isSuperAdmin && formMode === 'create') && !editInstId)
+                }
+                className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {busy
+                  ? 'Saving...'
+                  : isSuperAdmin && formMode === 'create'
+                    ? 'Create College'
+                    : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </section>
   );

@@ -4,6 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LayoutDashboard, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 
+import {
+  fetchNavAuthShared,
+  readCachedNavState,
+} from '@/features/auth/client-session';
+
 interface HeroAuthState {
   signedIn: boolean;
   isSuperAdmin: boolean;
@@ -12,47 +17,32 @@ interface HeroAuthState {
 
 export function HeroAuthButton() {
   const [auth, setAuth] = useState<HeroAuthState>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = window.sessionStorage.getItem('unipyq_nav_auth');
-        if (cached) {
-          const parsed = JSON.parse(cached) as Partial<HeroAuthState> & {
-            isAdmin?: boolean;
-            isMod?: boolean;
-            isCr?: boolean;
-          };
-          const fallbackManage = parsed.manageHref
-            ? parsed.manageHref
-            : parsed.isAdmin
-              ? '/test/admin'
-              : parsed.isMod
-                ? '/test/moderation'
-                : parsed.isCr
-                  ? '/test/upload'
-                  : null;
-          return {
-            signedIn: Boolean(parsed.signedIn),
-            isSuperAdmin: Boolean(parsed.isSuperAdmin),
-            manageHref: fallbackManage,
-          };
-        }
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    return { signedIn: false, isSuperAdmin: false, manageHref: null };
+    const parsed = readCachedNavState();
+    const fallbackManage = parsed.manageHref
+      ? parsed.manageHref
+      : parsed.isAdmin
+        ? '/test/admin'
+        : parsed.isMod
+          ? '/test/moderation'
+          : parsed.isCr
+            ? '/test/upload'
+            : null;
+    return {
+      signedIn: parsed.signedIn,
+      isSuperAdmin: parsed.isSuperAdmin,
+      manageHref: fallbackManage,
+    };
   });
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/auth/me', { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: Partial<HeroAuthState> | null) => {
-        if (!cancelled && data && typeof data.signedIn === 'boolean') {
+    fetchNavAuthShared()
+      .then((data) => {
+        if (!cancelled) {
           setAuth({
             signedIn: data.signedIn,
-            isSuperAdmin: Boolean(data.isSuperAdmin),
-            manageHref: data.manageHref ?? null,
+            isSuperAdmin: data.isSuperAdmin,
+            manageHref: data.manageHref,
           });
         }
       })

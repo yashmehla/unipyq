@@ -239,6 +239,7 @@ export async function createGoogleDriveUploadSession(params: {
         name: fileName || 'UniPYQ upload.pdf',
         mimeType: params.contentType,
         parents: [folderId],
+        copyRequiresWriterPermission: true,
         appProperties: { [STORAGE_KEY_APP_PROPERTY]: token },
       }),
       cache: 'no-store',

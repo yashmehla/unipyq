@@ -3,9 +3,13 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasAdminRole } from '@/features/auth/permissions';
 import { getStorageProvider } from '@/features/storage';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { StorageProviderName, UserRoleRow } from '@/types/database';
 
-export async function POST() {
+export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },

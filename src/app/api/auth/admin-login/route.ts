@@ -6,6 +6,7 @@ import { getServerEnv } from '@/lib/env.server';
 import { verifyAdminPass } from '@/lib/security/admin-pass';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIp } from '@/lib/security/client-ip';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { User } from '@supabase/supabase-js';
 
 const adminLoginSchema = z.object({
@@ -13,6 +14,9 @@ const adminLoginSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const ip = getClientIp(request);
 
   const rl = await checkRateLimit({

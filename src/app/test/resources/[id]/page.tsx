@@ -2,14 +2,11 @@ import { cache } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { Download, ExternalLink, FileText, Flag, Youtube } from 'lucide-react';
+import { FileText, Flag, Youtube } from 'lucide-react';
 import { createClient, createPublicClient } from '@/lib/supabase/server';
 import { getPublicEnv } from '@/lib/env';
 import { getStorageProvider } from '@/features/storage';
-import {
-  getGoogleDrivePreviewUrl,
-  getGoogleDriveViewUrl,
-} from '@/features/resources/google-drive';
+import { getGoogleDrivePreviewUrl } from '@/features/resources/google-drive';
 import { getYouTubeNoCookieEmbedUrl } from '@/features/resources/youtube';
 import { PdfViewer } from '@/features/resources/components/PdfViewer';
 import { ResourceActions } from '@/features/student/components/ResourceActions';
@@ -79,9 +76,6 @@ export default async function ResourceDetailPage({ params }: Props) {
   const drivePreviewUrl = resource.google_drive_file_id && !isManagedDriveFile
     ? getGoogleDrivePreviewUrl(resource.google_drive_file_id)
     : null;
-  const driveViewUrl = resource.google_drive_file_id
-    ? getGoogleDriveViewUrl(resource.google_drive_file_id)
-    : null;
 
   let fileReadUrl: string | null = null;
   if (
@@ -144,29 +138,10 @@ export default async function ResourceDetailPage({ params }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {driveViewUrl ? (
-            <a
-              href={driveViewUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Open in Google Drive
-            </a>
-          ) : (
-            fileReadUrl && (
-              <a
-                href={fileReadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                download
-                className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
-              >
-                <Download className="h-4 w-4" />
-                Download PDF
-              </a>
-            )
+          {resource.resource_type !== 'video_link' && (
+            <span className="inline-flex shrink-0 items-center rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-600">
+              View only
+            </span>
           )}
         </div>
       </div>
@@ -210,7 +185,7 @@ export default async function ResourceDetailPage({ params }: Props) {
             subjectCode={resource.subject_code}
           />
         ) : drivePreviewUrl ? (
-          <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
+          <div className="unipyq-readonly-viewer overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100">
             <iframe
               src={drivePreviewUrl}
               title={resource.title}

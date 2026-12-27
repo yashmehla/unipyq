@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasAdminRole } from '@/features/auth/permissions';
+import { verifySameOrigin } from '@/lib/security/origin';
 import type { UserRoleRow } from '@/types/database';
 
 const mergeSchema = z.object({
@@ -12,6 +14,9 @@ const mergeSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -73,5 +78,7 @@ export async function POST(request: Request) {
     metadata: { target_canonical_subject_id, notes: notes ?? null },
   });
 
+  revalidateTag('catalogue');
+  revalidateTag('resources');
   return NextResponse.json({ ok: true });
 }

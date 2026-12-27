@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { getClientIp } from '@/lib/security/client-ip';
+import { verifySameOrigin } from '@/lib/security/origin';
 
 const requestSchema = z.object({
   university_id: z.string().uuid().optional().or(z.literal('')),
@@ -19,6 +20,9 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const originError = verifySameOrigin(request);
+  if (originError) return originError;
+
   const ip = getClientIp(request);
   const rl = await checkRateLimit({
     key: `inst_req:${ip}`,
